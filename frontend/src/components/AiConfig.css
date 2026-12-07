@@ -903,3 +903,24 @@
     box-shadow: 0 0 0 2px var(--primary), 0 4px 14px var(--primary-glow);
     transform: scale(1.06);
 }
+
+.aiconfig-lang-select-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-input, var(--bg-surface));
+    color: var(--text-main);
+}
+
+.aiconfig-lang-select {
+    background: transparent;
+    border: none;
+    color: var(--text-main);
+    font-size: 0.82rem;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
+}

@@ -62,9 +62,15 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
 
     const [file, setFile] = useState<File | null>(null);
     const [preview, setPreview] = useState<string | null>(null);
-    const [location, setLocation] = useState("");
-    const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-    const [description, setDescription] = useState("");
+    const [location, setLocation] = useState(() => {
+        try { return JSON.parse(localStorage.getItem("si_report_draft") || "{}").location || ""; } catch { return ""; }
+    });
+    const [selectedCategory, setSelectedCategory] = useState<string | null>(() => {
+        try { return JSON.parse(localStorage.getItem("si_report_draft") || "{}").selectedCategory || null; } catch { return null; }
+    });
+    const [description, setDescription] = useState(() => {
+        try { return JSON.parse(localStorage.getItem("si_report_draft") || "{}").description || ""; } catch { return ""; }
+    });
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState(false);
     const [detectedIssue, setDetectedIssue] = useState<string | null>(null);
@@ -237,6 +243,37 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
         };
     }, []);
 
+    // Auto-save form draft to localStorage
+    useEffect(() => {
+        if (location || selectedCategory || description) {
+            localStorage.setItem("si_report_draft", JSON.stringify({ location, selectedCategory, description }));
+        } else {
+            localStorage.removeItem("si_report_draft");
+        }
+    }, [location, selectedCategory, description]);
+
+    // Clipboard paste (Ctrl+V) support for evidence photo
+    useEffect(() => {
+        if (view !== "form" || success || webcamActive) return;
+        const handlePaste = (e: ClipboardEvent) => {
+            const items = e.clipboardData?.items;
+            if (!items) return;
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].type.startsWith("image/")) {
+                    const pasted = items[i].getAsFile();
+                    if (pasted) {
+                        setFile(pasted);
+                        setPreview(URL.createObjectURL(pasted));
+                        setErrors(prev => ({ ...prev, file: undefined }));
+                        break;
+                    }
+                }
+            }
+        };
+        window.addEventListener("paste", handlePaste);
+        return () => window.removeEventListener("paste", handlePaste);
+    }, [view, success, webcamActive]);
+
     const fileInputRef = useRef<HTMLInputElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const streamRef = useRef<MediaStream | null>(null);
@@ -403,6 +440,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
             setSuccess(true);
             setDetectedIssue(res.data.detected_issue);
             setTicketId(res.data.report_id ? `#TKT-${res.data.report_id}` : `#TKT-${Math.floor(1000 + Math.random() * 9000)}`);
+            localStorage.removeItem("si_report_draft");
             resetForm();
         } catch (err: any) {
             console.error("Failed to submit report", err);

@@ -6,7 +6,7 @@ import {
     ClipboardList, RefreshCw, Clock, CheckCircle2,
     AlertCircle, MapPin, Calendar, ChevronDown,
     ChevronUp, FileText, Loader2, Plus, ShieldAlert,
-    Wrench, CheckCheck, Radio, Activity, Eye, Sparkles, UserCheck
+    Wrench, CheckCheck, Radio, Activity, Eye, Sparkles, UserCheck, Search, Download
 } from "lucide-react";
 import "./MyReports.css";
 
@@ -73,6 +73,7 @@ const MyReports: React.FC<{ onReportNew: () => void }> = ({ onReportNew }) => {
     const [error, setError] = useState<string | null>(null);
     const [expandedId, setExpandedId] = useState<number | null>(null);
     const [filterStatus, setFilterStatus] = useState<string>("All");
+    const [searchQuery, setSearchQuery] = useState<string>("");
     const [wsConnected, setWsConnected] = useState(false);
 
     const getAuthConfig = useCallback(() =>
@@ -127,9 +128,38 @@ const MyReports: React.FC<{ onReportNew: () => void }> = ({ onReportNew }) => {
         };
     }, [fetchReports]);
 
-    const filtered = filterStatus === "All"
-        ? reports
-        : reports.filter(r => r.status === filterStatus);
+    const filtered = reports.filter(r => {
+        const matchesStatus = filterStatus === "All" || r.status === filterStatus;
+        if (!matchesStatus) return false;
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return true;
+        return (
+            String(r.id).includes(q) ||
+            (r.problem_type || "").toLowerCase().includes(q) ||
+            (r.location || "").toLowerCase().includes(q) ||
+            (r.description || "").toLowerCase().includes(q) ||
+            (r.assigned_worker || "").toLowerCase().includes(q)
+        );
+    });
+
+    const exportMyReportsCSV = () => {
+        if (filtered.length === 0) return;
+        const header = "Ticket ID,Category,Location,Status,Priority,Score,Worker,Timestamp\n";
+        const body = filtered
+            .map(r => {
+                const safeLoc = `"${(r.location || "").replace(/"/g, '""')}"`;
+                const safeWorker = `"${(r.assigned_worker || "Unassigned").replace(/"/g, '""')}"`;
+                return `TKT-${r.id},${r.problem_type},${safeLoc},${r.status},${r.priority_level},${r.deterioration_score ?? 0},${safeWorker},${r.timestamp}`;
+            })
+            .join("\n");
+        const blob = new Blob([header + body], { type: "text/csv" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `my_infra_reports_${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
 
     const counts = {
         all: reports.length,
@@ -164,6 +194,16 @@ const MyReports: React.FC<{ onReportNew: () => void }> = ({ onReportNew }) => {
                 </div>
 
                 <div className="myreports-subheader-actions">
+                    <button
+                        type="button"
+                        className="myreports-btn-refresh"
+                        onClick={exportMyReportsCSV}
+                        disabled={filtered.length === 0}
+                        title="Export filtered reports to CSV"
+                    >
+                        <Download size={14} />
+                        <span>Export CSV</span>
+                    </button>
                     <button
                         type="button"
                         className="myreports-btn-refresh"
@@ -208,21 +248,32 @@ const MyReports: React.FC<{ onReportNew: () => void }> = ({ onReportNew }) => {
                 ))}
             </div>
 
-            {/* ── Filter Tabs ── */}
-            <div className="myreports-filter-strip">
-                {["All", "Pending", "Approved", "Resolved"].map(s => (
-                    <button
-                        type="button"
-                        key={s}
-                        className={`myreports-filter-btn ${filterStatus === s ? 'active' : ''}`}
-                        onClick={() => setFilterStatus(s)}
-                    >
-                        <span>{s === "Approved" ? "Dispatched" : s}</span>
-                        <span className="myreports-count-pill">
-                            {s === "All" ? counts.all : counts[s.toLowerCase() as keyof typeof counts]}
-                        </span>
-                    </button>
-                ))}
+            {/* ── Filter Tabs & Search ── */}
+            <div className="myreports-toolbar-row">
+                <div className="myreports-filter-strip">
+                    {["All", "Pending", "Approved", "Resolved"].map(s => (
+                        <button
+                            type="button"
+                            key={s}
+                            className={`myreports-filter-btn ${filterStatus === s ? 'active' : ''}`}
+                            onClick={() => setFilterStatus(s)}
+                        >
+                            <span>{s === "Approved" ? "Dispatched" : s}</span>
+                            <span className="myreports-count-pill">
+                                {s === "All" ? counts.all : counts[s.toLowerCase() as keyof typeof counts]}
+                            </span>
+                        </button>
+                    ))}
+                </div>
+                <div className="myreports-search-box">
+                    <Search size={14} />
+                    <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search by #ID, location, or issue..."
+                    />
+                </div>
             </div>
 
             {/* ── Content View ── */}

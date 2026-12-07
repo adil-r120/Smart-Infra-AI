@@ -17,7 +17,7 @@ import MyReports from "../components/MyReports";
 import UrbanAdvisorChat from "../components/UrbanAdvisorChat";
 import RoadEmergency from "../components/RoadEmergency";
 import { Detection, DetectionResult, DBEntry, Stats } from "../types";
-import { AlertTriangle, X, Activity, Camera, Database, Sun, Moon, RefreshCw, ShieldAlert, Scan, Download, Eye, Crosshair, Radio, Zap, Maximize, Minimize, Trash2, WifiOff, Shield, Bell, Video, Play, Pause, Layers, Menu, Check, Upload, Settings, User as UserIcon, PanelLeftClose, PanelLeftOpen, ChevronUp, LogOut } from "lucide-react";
+import { AlertTriangle, X, Activity, Camera, Database, Sun, Moon, RefreshCw, ShieldAlert, Scan, Download, Eye, Crosshair, Radio, Zap, Maximize, Minimize, Trash2, WifiOff, Shield, Bell, Video, Play, Pause, Layers, Menu, Check, Upload, Settings, User as UserIcon, PanelLeftClose, PanelLeftOpen, ChevronUp, LogOut, LifeBuoy, Clock } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import Logo from "../components/Logo";
 import { API_BASE } from "../api/config";
@@ -57,6 +57,16 @@ const Dashboard: React.FC = () => {
     const [showProfileMenu, setShowProfileMenu] = useState<boolean>(false);
     const [isGlobalFullscreen, setIsGlobalFullscreen] = useState<boolean>(false);
     const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
+    const [headerClock, setHeaderClock] = useState<string>(() =>
+        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    );
+
+    useEffect(() => {
+        const timer = setInterval(() => {
+            setHeaderClock(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+        }, 30000);
+        return () => clearInterval(timer);
+    }, []);
 
     useEffect(() => {
         if (user) {
@@ -155,6 +165,12 @@ const Dashboard: React.FC = () => {
     // ⚑ Ref mirrors ipCamActive so polling closures always read the live value
     const ipCamActiveRef = useRef(false);
     const [pollInterval, setPollInterval] = useState<1000 | 2000 | 5000>(2000);
+    const [scanPaused, setScanPaused] = useState(false);
+    const scanPausedRef = useRef(false);
+    const [liveMinConf, setLiveMinConf] = useState(0.4);
+    const liveMinConfRef = useRef(0.4);
+    const [inferenceMs, setInferenceMs] = useState<number | null>(null);
+    const [liveMirror, setLiveMirror] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [privacyMode, setPrivacyMode] = useState(() => localStorage.getItem("si_privacy_mode") === "true");
     const [sessionStats, setSessionStats] = useState({ potholes: 0, vehicles: 0, people: 0 });
@@ -276,6 +292,14 @@ const Dashboard: React.FC = () => {
         document.documentElement.classList.remove("light-theme", "dark-theme");
         document.documentElement.classList.add(`${theme}-theme`);
     }, [theme]);
+
+    useEffect(() => {
+        scanPausedRef.current = scanPaused;
+    }, [scanPaused]);
+
+    useEffect(() => {
+        liveMinConfRef.current = liveMinConf;
+    }, [liveMinConf]);
 
     useEffect(() => {
         localStorage.setItem("si_privacy_mode", String(privacyMode));
@@ -659,10 +683,20 @@ const Dashboard: React.FC = () => {
             canvas.height = ipCamActive ? (targetElement as HTMLImageElement).naturalHeight || 720 : (targetElement as HTMLVideoElement).videoHeight || 720;
             const ctx = canvas.getContext('2d');
             if (!ctx) return;
-            ctx.drawImage(targetElement, 0, 0);
+            if (liveMirror) {
+                ctx.save();
+                ctx.translate(canvas.width, 0);
+                ctx.scale(-1, 1);
+                ctx.drawImage(targetElement, 0, 0, canvas.width, canvas.height);
+                ctx.restore();
+            } else {
+                ctx.drawImage(targetElement, 0, 0, canvas.width, canvas.height);
+            }
+            if (webcamCanvasRef.current) {
+                ctx.drawImage(webcamCanvasRef.current, 0, 0, canvas.width, canvas.height);
+            }
             const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
             setSnapshotDataUrl(dataUrl);
-            // auto-download
             const a = document.createElement('a');
             a.href = dataUrl;
             a.download = `smart-infra-snap-${Date.now()}.jpg`;
@@ -673,7 +707,26 @@ const Dashboard: React.FC = () => {
         }
     };
 
+    const exportLiveSessionCSV = () => {
+        if (detectionHistory.length === 0) return;
+        const header = "Index,Class,Confidence,Severity\n";
+        const body = detectionHistory
+            .map((d, idx) => {
+                const sev = d.confidence >= 0.7 ? "High" : d.confidence >= 0.4 ? "Medium" : "Low";
+                return `${idx + 1},${d.class},${(d.confidence * 100).toFixed(1)}%,${sev}`;
+            })
+            .join("\n");
+        const blob = new Blob([header + body], { type: "text/csv" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `smart-infra-live-session-${new Date().toISOString().slice(0, 19).replace(/:/g, "-")}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
     const captureAndDetect = async () => {
+        if (scanPausedRef.current) return;
         // Use ref so this closure always reads the real-time value, not a stale snapshot
         const isIpCam = ipCamActiveRef.current;
         const targetElement = isIpCam ? ipCamImgRef.current : videoRef.current;
@@ -698,16 +751,21 @@ const Dashboard: React.FC = () => {
                 const formData = new FormData();
                 formData.append("file", blob, "frame.jpg");
                 try {
+                    const t0 = performance.now();
                     const response = await axios.post(`${API_BASE}/detect`, formData, getAuthConfig());
-                    setWebcamResult(response.data);
+                    setInferenceMs(Math.round(performance.now() - t0));
+                    const minC = liveMinConfRef.current;
+                    const filteredPotholes = (response.data.potholes ?? []).filter((d: Detection) => d.confidence >= minC);
+                    const filteredObjects = (response.data.objects ?? []).filter((d: Detection) => d.confidence >= minC);
+                    setWebcamResult({ ...response.data, potholes: filteredPotholes, objects: filteredObjects });
 
-                    const newDets: Detection[] = [...(response.data.potholes ?? []), ...(response.data.objects ?? [])];
+                    const newDets: Detection[] = [...filteredPotholes, ...filteredObjects];
                     if (newDets.length > 0) {
                         setDetectionHistory(prev => [...newDets, ...prev].slice(0, 12));
                         // accumulate session stats
-                        const ph = (response.data.potholes ?? []).length;
-                        const veh = (response.data.objects ?? []).filter((d: Detection) => ['car', 'truck', 'bus', 'motorcycle'].includes(d.class)).length;
-                        const ppl = (response.data.objects ?? []).filter((d: Detection) => d.class === 'person').length;
+                        const ph = filteredPotholes.length;
+                        const veh = filteredObjects.filter((d: Detection) => ['car', 'truck', 'bus', 'motorcycle'].includes(d.class)).length;
+                        const ppl = filteredObjects.filter((d: Detection) => d.class === 'person').length;
                         setSessionStats(prev => ({ potholes: prev.potholes + ph, vehicles: prev.vehicles + veh, people: prev.people + ppl }));
 
                         // Optimistic stats update for velocity chart
@@ -779,9 +837,12 @@ const Dashboard: React.FC = () => {
         canvas.height = ipCamActive ? (targetElement as HTMLImageElement).naturalHeight || 720 : (targetElement as HTMLVideoElement).videoHeight || 720;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-        const allDets: Detection[] = [...(webcamResult.potholes ?? []), ...(webcamResult.objects ?? [])];
+        const allDets: Detection[] = [...(webcamResult.potholes ?? []), ...(webcamResult.objects ?? [])]
+            .filter((d: Detection) => d.confidence >= liveMinConf);
         allDets.forEach((det: Detection) => {
-            const [x1, y1, x2, y2] = det.bbox;
+            const [rawX1, y1, rawX2, y2] = det.bbox;
+            const x1 = liveMirror ? canvas.width - rawX2 : rawX1;
+            const x2 = liveMirror ? canvas.width - rawX1 : rawX2;
             const rw = x2 - x1;
             const rh = y2 - y1;
             const color = CLASS_BOX_COLORS.get((det.class || "").toLowerCase()) || "#f97316";
@@ -850,7 +911,7 @@ const Dashboard: React.FC = () => {
 
     useEffect(() => {
         if (activeTab === "Webcam" && webcamResult) drawWebcamDetections();
-    }, [webcamResult, activeTab]);
+    }, [webcamResult, activeTab, liveMirror, liveMinConf, privacyMode]);
 
     const handleSampleSelect = async (samplePath: string) => {
         try {
@@ -952,30 +1013,67 @@ const Dashboard: React.FC = () => {
                     <Logo size="medium" showText={true} />
                 </div>
 
+                {/* Center Active Context & Live System Status */}
+                <div className="header-center-context">
+                    <div className="header-tab-indicator">
+                        <span className="header-live-dot" />
+                        <span>
+                            {activeTab === "Webcam" ? "LIVE FEED"
+                                : activeTab === "Scanner" ? "UPLOAD ISSUES"
+                                : activeTab === "Report" || activeTab === "MyReports" ? "REPORT & TRACK"
+                                : activeTab === "Emergency" ? "ROAD EMERGENCY"
+                                : activeTab === "Configuration" ? "SETTINGS"
+                                : activeTab === "History" ? "DETECTION LOG"
+                                : activeTab === "Admin" ? "ADMIN CONSOLE"
+                                : activeTab === "Map" ? "GIS MAP"
+                                : "COMMAND CENTER"}
+                        </span>
+                    </div>
+                    <div className="header-clock-pill" title="Local System Time">
+                        <Clock size={12} />
+                        <span>{headerClock}</span>
+                    </div>
+                </div>
+
                 <div className="header-right-group">
+                    {!user?.is_admin && (
+                        <>
+                            <button
+                                className={`header-sos-pill ${activeTab === 'Emergency' ? 'active' : ''}`}
+                                onClick={() => setActiveTab('Emergency')}
+                                title="Road Emergency & Helplines"
+                                type="button"
+                            >
+                                <LifeBuoy size={14} />
+                                <span>SOS</span>
+                            </button>
+                            <button
+                                className={`theme-toggle-compact ${activeTab === 'Webcam' ? 'active' : ''}`}
+                                onClick={() => { setActiveTab('Webcam'); setWebcamPlaying(true); setWebcamError(null); }}
+                                title="Live Feed"
+                                type="button"
+                            >
+                                <Camera size={18} />
+                            </button>
+                            <div className="header-divider" />
+                        </>
+                    )}
+
                     {/* Fullscreen Toggle */}
                     <button
                         className={`theme-toggle-compact ${isGlobalFullscreen ? "active" : ""}`}
                         onClick={toggleGlobalFullscreen}
                         title={isGlobalFullscreen ? "Exit Fullscreen (F11)" : "Enter Fullscreen (F11)"}
                         aria-label="Toggle Fullscreen"
+                        type="button"
                     >
                         {isGlobalFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
                     </button>
-
-                    {!user?.is_admin && (
-                        <button
-                            className={`theme-toggle-compact ${activeTab === 'Webcam' ? 'active' : ''}`}
-                            onClick={() => { setActiveTab('Webcam'); setWebcamPlaying(true); setWebcamError(null); }}
-                            title="Live Feed"
-                        >
-                            <Camera size={18} />
-                        </button>
-                    )}
                     <button
                         className="theme-toggle-compact"
                         onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
                         title="Toggle Theme"
+                        type="button"
                     >
                         {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
                     </button>
@@ -1344,10 +1442,36 @@ const Dashboard: React.FC = () => {
 
                                     <div className="livefeed-header-actions">
                                         {webcamPlaying && (
-                                            <button className="livefeed-btn-action" onClick={captureSnapshot} title="Save Snapshot">
-                                                <Download size={14} />
-                                                <span>{t("dashboard.liveFeed.snapshotBtn", "Snapshot")}</span>
-                                            </button>
+                                            <>
+                                                <button
+                                                    className={`livefeed-btn-action ${scanPaused ? 'is-paused' : ''}`}
+                                                    onClick={() => setScanPaused(p => !p)}
+                                                    title={scanPaused ? "Resume AI Detection" : "Pause AI Detection"}
+                                                >
+                                                    {scanPaused ? <Play size={14} /> : <Pause size={14} />}
+                                                    <span>{scanPaused ? "Resume AI" : "Pause AI"}</span>
+                                                </button>
+                                                <button
+                                                    className={`livefeed-btn-action ${privacyMode ? 'is-active' : ''}`}
+                                                    onClick={() => setPrivacyMode(p => !p)}
+                                                    title="Toggle Privacy Redaction (Blurs Faces & Vehicles)"
+                                                >
+                                                    <Shield size={14} />
+                                                    <span>{privacyMode ? "Privacy: ON" : "Privacy"}</span>
+                                                </button>
+                                                <button
+                                                    className={`livefeed-btn-action ${liveMirror ? 'is-active' : ''}`}
+                                                    onClick={() => setLiveMirror(m => !m)}
+                                                    title="Mirror Camera Horizontally"
+                                                >
+                                                    <RefreshCw size={14} />
+                                                    <span>Mirror</span>
+                                                </button>
+                                                <button className="livefeed-btn-action" onClick={captureSnapshot} title="Save Annotated Snapshot">
+                                                    <Download size={14} />
+                                                    <span>{t("dashboard.liveFeed.snapshotBtn", "Snapshot")}</span>
+                                                </button>
+                                            </>
                                         )}
 
                                         <div className="livefeed-stream-input-wrap">
@@ -1403,6 +1527,22 @@ const Dashboard: React.FC = () => {
                                                 </button>
                                             ))}
                                         </div>
+                                    </div>
+
+                                    <div className="livefeed-conf-group">
+                                        <span className="livefeed-bar-label">
+                                            <Crosshair size={12} /> MIN CONF: {Math.round(liveMinConf * 100)}%
+                                        </span>
+                                        <input
+                                            type="range"
+                                            min={0.2}
+                                            max={0.85}
+                                            step={0.05}
+                                            value={liveMinConf}
+                                            onChange={(e) => setLiveMinConf(parseFloat(e.target.value))}
+                                            className="livefeed-conf-slider"
+                                            title="Minimum AI detection confidence threshold"
+                                        />
                                     </div>
 
                                     <div className="livefeed-stat-chips">
@@ -1477,7 +1617,12 @@ const Dashboard: React.FC = () => {
                                                 : visualMode === 'Neural' ? ' feed-filter-neural'
                                                     : ''
                                             }`}
-                                        style={{ width: '100%', height: 'auto', display: webcamPlaying && !ipCamActive ? 'block' : 'none' }}
+                                        style={{
+                                            width: '100%',
+                                            height: 'auto',
+                                            display: webcamPlaying && !ipCamActive ? 'block' : 'none',
+                                            transform: liveMirror ? 'scaleX(-1)' : 'none'
+                                        }}
                                     />
                                     {ipCamActive && webcamPlaying && (
                                         <img
@@ -1530,13 +1675,13 @@ const Dashboard: React.FC = () => {
                                             <div className="hud-edge-bar">
                                                 <div className="hud-chip-group">
                                                     <div className="hud-micro-chip status-live">
-                                                        <span className="status-dot active" /> REC &bull; LIVE
+                                                        <span className={`status-dot ${scanPaused ? '' : 'active'}`} /> {scanPaused ? "AI PAUSED" : "REC • LIVE"}
                                                     </div>
                                                     <div className="hud-micro-chip glow-data">
                                                         <Radio size={11} /> {webcamTime}
                                                     </div>
                                                     <div className="hud-micro-chip glow-data">
-                                                        <Zap size={11} /> {frameCount} FPS
+                                                        <Zap size={11} /> {inferenceMs !== null ? `${inferenceMs}ms AI` : `${frameCount} SCANS`}
                                                     </div>
                                                     <div className="hud-micro-chip hud-health-chip">
                                                         <Activity size={11} /> Infra Health: {stats ? stats.road_health_score : 100}%
@@ -1629,6 +1774,36 @@ const Dashboard: React.FC = () => {
                                     )}
                                 </div>
 
+                                {/* ── Last Snapshot Preview Strip ── */}
+                                {snapshotDataUrl && (
+                                    <div className="livefeed-snapshot-strip">
+                                        <div className="livefeed-snapshot-left">
+                                            <img src={snapshotDataUrl} alt="Last AI Snapshot" className="livefeed-snapshot-thumb" />
+                                            <div>
+                                                <div className="livefeed-snapshot-title">Annotated Snapshot Captured</div>
+                                                <div className="livefeed-snapshot-sub">Includes live AI bounding boxes &amp; confidence labels</div>
+                                            </div>
+                                        </div>
+                                        <div className="livefeed-snapshot-actions">
+                                            <a
+                                                href={snapshotDataUrl}
+                                                download={`smart-infra-snap-${Date.now()}.jpg`}
+                                                className="livefeed-btn-action"
+                                            >
+                                                <Download size={13} />
+                                                <span>Save Again</span>
+                                            </a>
+                                            <button
+                                                className="livefeed-panel-clear-btn"
+                                                onClick={() => setSnapshotDataUrl(null)}
+                                                title="Dismiss preview"
+                                            >
+                                                <X size={13} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+
                                 {/* ── Live Detection History Panel ── */}
                                 {detectionHistory.length > 0 && (
                                     <div className="livefeed-detection-panel">
@@ -1641,14 +1816,24 @@ const Dashboard: React.FC = () => {
                                                 </span>
                                             </div>
 
-                                            <button
-                                                onClick={clearDetectionHistory}
-                                                title={t("dashboard.log.clearTitle", "Clear log")}
-                                                className="livefeed-panel-clear-btn"
-                                            >
-                                                <Trash2 size={12} />
-                                                <span>{t("dashboard.log.clear", "Clear Log")}</span>
-                                            </button>
+                                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                                <button
+                                                    onClick={exportLiveSessionCSV}
+                                                    title="Export session detections to CSV"
+                                                    className="livefeed-btn-action"
+                                                >
+                                                    <Download size={12} />
+                                                    <span>Export CSV</span>
+                                                </button>
+                                                <button
+                                                    onClick={clearDetectionHistory}
+                                                    title={t("dashboard.log.clearTitle", "Clear log")}
+                                                    className="livefeed-panel-clear-btn"
+                                                >
+                                                    <Trash2 size={12} />
+                                                    <span>{t("dashboard.log.clear", "Clear Log")}</span>
+                                                </button>
+                                            </div>
                                         </div>
 
                                         <div className="livefeed-cards-grid">

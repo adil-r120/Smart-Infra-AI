@@ -3,7 +3,7 @@ import {
     Upload, RefreshCcw, Database, ShieldAlert, Download, 
     Eye, EyeOff, AlertTriangle, CheckCircle2, Cpu, Zap, 
     Image as ImageIcon, Layers, FileText, Activity, ShieldCheck, Sparkles, X,
-    Send, MapPin, Loader2, CheckCircle
+    Send, MapPin, Loader2, CheckCircle, ZoomIn
 } from "lucide-react";
 import axios from "axios";
 import { Detection, DetectionResult } from "../types";
@@ -91,6 +91,8 @@ function AiScanner({
     const [showBoxes, setShowBoxes] = useState(true);
     const [downloading, setDownloading] = useState(false);
     const [filterCategory, setFilterCategory] = useState<"all" | "potholes" | "hazards" | "traffic">("all");
+    const [minConf, setMinConf] = useState(0.25);
+    const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
     const [previewError, setPreviewError] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
@@ -108,6 +110,29 @@ function AiScanner({
     useEffect(() => {
         setPreviewError(false);
     }, [preview]);
+
+    // Clipboard paste (Ctrl+V) support when in upload state
+    useEffect(() => {
+        if (result || loading) return;
+        const handlePaste = (e: ClipboardEvent) => {
+            const items = e.clipboardData?.items;
+            if (!items) return;
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].type.startsWith("image/")) {
+                    const pastedFile = items[i].getAsFile();
+                    if (pastedFile && fileInputRef.current) {
+                        const dt = new DataTransfer();
+                        dt.items.add(pastedFile);
+                        fileInputRef.current.files = dt.files;
+                        fileInputRef.current.dispatchEvent(new Event("change", { bubbles: true }));
+                        break;
+                    }
+                }
+            }
+        };
+        window.addEventListener("paste", handlePaste);
+        return () => window.removeEventListener("paste", handlePaste);
+    }, [result, loading, fileInputRef]);
 
     // Merge potholes + objects + infra_detections for full spatial telemetry
     const allDetections: Detection[] = result
@@ -205,15 +230,54 @@ function AiScanner({
     const peopleCount = result?.objects?.filter(d => d.class.toLowerCase() === "person").length ?? 0;
     const infraHazardCount = (result?.infra_detections?.length ?? 0) + 
         (result?.objects?.filter(d => ["garbage", "leakage", "crack"].includes(d.class.toLowerCase())).length ?? 0);
+    const integrityScore = Math.max(0, Math.min(100, 100 - potholeCount * 14 - infraHazardCount * 9));
+    const integrityColor = integrityScore >= 80 ? "#10b981" : integrityScore >= 50 ? "#f59e0b" : "#ef4444";
 
-    // Filter detections by category
+    // Filter detections by category + confidence threshold
     const filteredDetections = allDetections.filter(d => {
+        if ((d.confidence ?? 0) < minConf) return false;
         const cKey = d.class.toLowerCase();
         if (filterCategory === "potholes") return cKey === "pothole";
         if (filterCategory === "hazards") return ["garbage", "leakage", "crack", "danger"].includes(cKey);
         if (filterCategory === "traffic") return ["car", "truck", "bus", "motorcycle", "person", "bicycle"].includes(cKey);
         return true;
     });
+
+    const handleOpenZoom = () => {
+        const img = imageRef.current;
+        const canvas = canvasRef.current;
+        if (!img) return;
+        try {
+            const zoomCanvas = document.createElement("canvas");
+            zoomCanvas.width = canvas?.width || img.naturalWidth || 1280;
+            zoomCanvas.height = canvas?.height || img.naturalHeight || 720;
+            const ctx = zoomCanvas.getContext("2d");
+            if (!ctx) return;
+            ctx.drawImage(img, 0, 0, zoomCanvas.width, zoomCanvas.height);
+            if (showBoxes && canvas) ctx.drawImage(canvas, 0, 0);
+            setZoomImageUrl(zoomCanvas.toDataURL("image/png"));
+        } catch {
+            if (preview) setZoomImageUrl(preview);
+        }
+    };
+
+    const handleExportCSV = () => {
+        if (filteredDetections.length === 0) return;
+        const header = "Index,Class,Confidence,Severity\n";
+        const body = filteredDetections
+            .map((d, idx) => {
+                const sev = d.confidence >= 0.7 ? "High" : d.confidence >= 0.4 ? "Medium" : "Low";
+                return `${idx + 1},${d.class},${(d.confidence * 100).toFixed(1)}%,${sev}`;
+            })
+            .join("\n");
+        const blob = new Blob([header + body], { type: "text/csv" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `smart_infra_scan_telemetry_${Date.now()}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
 
     const hasError = scannerStatus && (
         scannerStatus.toLowerCase().includes("error") || 
@@ -441,6 +505,7 @@ function AiScanner({
                                     <span className="aiscanner-format-pill">JPG</span>
                                     <span className="aiscanner-format-pill">PNG</span>
                                     <span className="aiscanner-format-pill">WEBP</span>
+                                    <span className="aiscanner-format-pill">CTRL+V PASTE</span>
                                     <span className="aiscanner-format-pill">UP TO 25MB</span>
                                 </div>
                             </div>
@@ -595,6 +660,14 @@ function AiScanner({
                             </button>
                             <button 
                                 className="aiscanner-hud-btn"
+                                onClick={handleOpenZoom}
+                                title="Inspect Full-Resolution Scan"
+                            >
+                                <ZoomIn size={13} />
+                                <span>Inspect</span>
+                            </button>
+                            <button 
+                                className="aiscanner-hud-btn"
                                 onClick={handleDownloadAnnotated}
                                 disabled={downloading}
                                 title="Export Annotated Image with Detections"
@@ -607,6 +680,20 @@ function AiScanner({
 
                     {/* Right: Telemetry Intelligence Panel */}
                     <div className="aiscanner-telemetry-panel">
+                        {/* Surface Integrity & File Metadata Strip */}
+                        <div className="aiscanner-integrity-strip">
+                            <div className="aiscanner-integrity-left">
+                                <Activity size={14} style={{ color: integrityColor }} />
+                                <span>Surface Integrity:</span>
+                                <strong style={{ color: integrityColor }}>{integrityScore}%</strong>
+                            </div>
+                            {file && (
+                                <span className="aiscanner-file-meta" title={file.name}>
+                                    {file.name.length > 22 ? `${file.name.slice(0, 19)}...` : file.name} &bull; {(file.size / 1024).toFixed(0)} KB
+                                </span>
+                            )}
+                        </div>
+
                         {/* 4 KPI Metrics */}
                         <div className="aiscanner-kpi-grid">
                             <div className="aiscanner-kpi-card potholes">
@@ -634,8 +721,32 @@ function AiScanner({
                                     <Database size={13} className="text-primary" />
                                     <span>Spatial Telemetry Feed</span>
                                     <span className="aiscanner-feed-badge">
-                                        {allDetections.length} Total
+                                        {filteredDetections.length}/{allDetections.length}
                                     </span>
+                                </div>
+                                <div className="aiscanner-feed-controls">
+                                    <label className="aiscanner-conf-label" title="Minimum confidence filter">
+                                        <span>≥{Math.round(minConf * 100)}%</span>
+                                        <input
+                                            type="range"
+                                            min={0.2}
+                                            max={0.85}
+                                            step={0.05}
+                                            value={minConf}
+                                            onChange={(e) => setMinConf(parseFloat(e.target.value))}
+                                            className="aiscanner-conf-slider"
+                                        />
+                                    </label>
+                                    {filteredDetections.length > 0 && (
+                                        <button
+                                            type="button"
+                                            className="aiscanner-csv-btn"
+                                            onClick={handleExportCSV}
+                                            title="Export detections to CSV"
+                                        >
+                                            <FileText size={12} /> CSV
+                                        </button>
+                                    )}
                                 </div>
                             </div>
 
@@ -744,6 +855,21 @@ function AiScanner({
                                 <Download size={15} /> Export PNG
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ── FULL-RES INSPECT LIGHTBOX MODAL ── */}
+            {zoomImageUrl && (
+                <div className="aiscanner-modal-backdrop" onClick={() => setZoomImageUrl(null)}>
+                    <div className="aiscanner-zoom-modal" onClick={(e) => e.stopPropagation()}>
+                        <div className="aiscanner-zoom-header">
+                            <span>Full-Resolution Inspection ({allDetections.length} detections)</span>
+                            <button className="aiscanner-modal-close" onClick={() => setZoomImageUrl(null)} title="Close">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <img src={zoomImageUrl} alt="Full-resolution scan" className="aiscanner-zoom-img" />
                     </div>
                 </div>
             )}

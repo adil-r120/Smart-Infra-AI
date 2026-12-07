@@ -563,3 +563,157 @@
     transform: translateY(-1px);
     box-shadow: 0 4px 14px var(--primary-glow);
 }
+
+/* ── ICE Contact & Filter Controls ── */
+.emergency-ice-bar {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border);
+}
+
+.emergency-ice-add-btn {
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px dashed var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.emergency-ice-add-btn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.emergency-ice-display {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.emergency-ice-info {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.74rem;
+    color: var(--text-main);
+}
+
+.emergency-ice-call-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    background: #10b981;
+    color: #fff !important;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.emergency-ice-edit-btn,
+.emergency-ice-cancel-btn,
+.emergency-ice-save-btn {
+    padding: 4px 9px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--bg-surface);
+    color: var(--text-main);
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.emergency-ice-save-btn {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+}
+
+.emergency-ice-form {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.emergency-ice-form input {
+    flex: 1;
+    min-width: 105px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--bg-input, var(--bg-surface));
+    color: var(--text-main);
+    font-size: 0.74rem;
+}
+
+.emergency-filter-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.emergency-cat-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.emergency-cat-pill {
+    padding: 5px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    font-size: 0.73rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.emergency-cat-pill.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+}
+
+.emergency-search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.emergency-search-wrap svg {
+    position: absolute;
+    left: 10px;
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.emergency-search-wrap input {
+    padding: 6px 12px 6px 30px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: 0.76rem;
+    outline: none;
+    min-width: 190px;
+}
+
+.emergency-search-wrap input:focus {
+    border-color: var(--primary);
+}

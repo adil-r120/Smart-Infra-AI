@@ -2,7 +2,8 @@ import React, { useState, useEffect } from "react";
 import {
     LifeBuoy, PhoneCall, Phone, AlertTriangle, Ambulance,
     Flame, Zap, MapPin, Copy, Check, Share2, ExternalLink,
-    Navigation, Shield, Car, AlertOctagon, ArrowRight
+    Navigation, Shield, Car, AlertOctagon, ArrowRight,
+    MessageSquare, Search, UserPlus, Wrench
 } from "lucide-react";
 import "./RoadEmergency.css";
 
@@ -122,8 +123,19 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
     const [copiedNumber, setCopiedNumber] = useState<string | null>(null);
     const [copiedSos, setCopiedSos] = useState(false);
     const [locationText, setLocationText] = useState<string>("Locating via GPS...");
-    const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
+    const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number; accuracy?: number } | null>(null);
     const [locating, setLocating] = useState(false);
+    const [categoryFilter, setCategoryFilter] = useState<"all" | Helpline["category"]>("all");
+    const [helplineSearch, setHelplineSearch] = useState("");
+    const [iceContact, setIceContact] = useState<{ name: string; phone: string }>(() => {
+        try {
+            return JSON.parse(localStorage.getItem("si_ice_contact") || '{"name":"","phone":""}');
+        } catch {
+            return { name: "", phone: "" };
+        }
+    });
+    const [editingIce, setEditingIce] = useState(false);
+    const [iceDraft, setIceDraft] = useState(iceContact);
 
     const fetchGps = () => {
         if (!navigator.geolocation) {
@@ -135,8 +147,9 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
             (pos) => {
                 const lat = parseFloat(pos.coords.latitude.toFixed(5));
                 const lng = parseFloat(pos.coords.longitude.toFixed(5));
-                setGpsCoords({ lat, lng });
-                setLocationText(`Lat: ${lat}, Lng: ${lng}`);
+                const accuracy = Math.round(pos.coords.accuracy);
+                setGpsCoords({ lat, lng, accuracy });
+                setLocationText(`Lat: ${lat}, Lng: ${lng} (±${accuracy}m)`);
                 setLocating(false);
             },
             () => {
@@ -174,6 +187,34 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
         const text = encodeURIComponent(getSosMessage());
         window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank");
     };
+
+    const handleSaveIce = (e: React.FormEvent) => {
+        e.preventDefault();
+        const cleaned = { name: iceDraft.name.trim(), phone: iceDraft.phone.trim() };
+        setIceContact(cleaned);
+        localStorage.setItem("si_ice_contact", JSON.stringify(cleaned));
+        setEditingIce(false);
+    };
+
+    const smsHref = `sms:${iceContact.phone || ""}?body=${encodeURIComponent(getSosMessage())}`;
+
+    const filteredHelplines = HELPLINES.filter((h) => {
+        const matchCat = categoryFilter === "all" || h.category === categoryFilter;
+        const q = helplineSearch.trim().toLowerCase();
+        if (!q) return matchCat;
+        return (
+            matchCat &&
+            (h.title.toLowerCase().includes(q) ||
+                h.subtitle.toLowerCase().includes(q) ||
+                h.number.toLowerCase().includes(q) ||
+                h.description.toLowerCase().includes(q))
+        );
+    });
+
+    const mapsSearchUrl = (query: string) =>
+        gpsCoords
+            ? `https://www.google.com/maps/search/${encodeURIComponent(query)}/@${gpsCoords.lat},${gpsCoords.lng},14z`
+            : `https://www.google.com/maps/search/${encodeURIComponent(query + " near me")}/`;
 
     return (
         <div className="emergency-root animate-in">
@@ -230,16 +271,66 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
                             onClick={handleCopySosMessage}
                         >
                             {copiedSos ? <Check size={14} /> : <Copy size={14} />}
-                            <span>{copiedSos ? "SOS Copied!" : "Copy SOS SMS"}</span>
+                            <span>{copiedSos ? "SOS Copied!" : "Copy SOS"}</span>
                         </button>
+                        <a
+                            href={smsHref}
+                            className="emergency-sos-copy-btn"
+                            title="Open SMS app with SOS & GPS coordinates"
+                        >
+                            <MessageSquare size={14} />
+                            <span>Send SMS</span>
+                        </a>
                         <button
                             type="button"
                             className="emergency-sos-wa-btn"
                             onClick={handleShareWhatsapp}
                         >
                             <Share2 size={14} />
-                            <span>Share Location</span>
+                            <span>WhatsApp</span>
                         </button>
+                    </div>
+
+                    {/* ── Personal ICE (In Case of Emergency) Contact ── */}
+                    <div className="emergency-ice-bar">
+                        {editingIce ? (
+                            <form onSubmit={handleSaveIce} className="emergency-ice-form">
+                                <input
+                                    type="text"
+                                    placeholder="Contact name (e.g. Mom)"
+                                    value={iceDraft.name}
+                                    onChange={(e) => setIceDraft({ ...iceDraft, name: e.target.value })}
+                                />
+                                <input
+                                    type="tel"
+                                    placeholder="Phone (+91...)"
+                                    value={iceDraft.phone}
+                                    onChange={(e) => setIceDraft({ ...iceDraft, phone: e.target.value })}
+                                />
+                                <button type="submit" className="emergency-ice-save-btn">Save</button>
+                                <button type="button" className="emergency-ice-cancel-btn" onClick={() => setEditingIce(false)}>Cancel</button>
+                            </form>
+                        ) : iceContact.phone ? (
+                            <div className="emergency-ice-display">
+                                <span className="emergency-ice-info">
+                                    <UserPlus size={13} />
+                                    <strong>ICE:</strong> {iceContact.name || "Trusted Contact"} ({iceContact.phone})
+                                </span>
+                                <div style={{ display: "flex", gap: 6 }}>
+                                    <a href={`tel:${iceContact.phone}`} className="emergency-ice-call-btn">
+                                        <Phone size={12} /> Call ICE
+                                    </a>
+                                    <button type="button" className="emergency-ice-edit-btn" onClick={() => { setIceDraft(iceContact); setEditingIce(true); }}>
+                                        Edit
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <button type="button" className="emergency-ice-add-btn" onClick={() => { setIceDraft(iceContact); setEditingIce(true); }}>
+                                <UserPlus size={13} />
+                                <span>Add Personal Emergency Contact (ICE)</span>
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>
@@ -250,10 +341,33 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
                     <h2 className="emergency-section-title">Emergency Toll-Free Helplines</h2>
                     <p className="emergency-section-desc">Tap "Call Now" to trigger phone dialer directly from mobile devices</p>
                 </div>
+                <div className="emergency-filter-controls">
+                    <div className="emergency-cat-pills">
+                        {(["all", "critical", "medical", "highway", "municipal", "utility"] as const).map((cat) => (
+                            <button
+                                key={cat}
+                                type="button"
+                                className={`emergency-cat-pill ${categoryFilter === cat ? "active" : ""}`}
+                                onClick={() => setCategoryFilter(cat)}
+                            >
+                                {cat === "all" ? "All" : cat.charAt(0).toUpperCase() + cat.slice(1)}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="emergency-search-wrap">
+                        <Search size={13} />
+                        <input
+                            type="text"
+                            placeholder="Search helpline or number..."
+                            value={helplineSearch}
+                            onChange={(e) => setHelplineSearch(e.target.value)}
+                        />
+                    </div>
+                </div>
             </div>
 
             <div className="emergency-grid">
-                {HELPLINES.map((item) => {
+                {filteredHelplines.map((item) => {
                     const IconComponent = item.icon;
                     const isCopied = copiedNumber === item.number;
 
@@ -308,7 +422,7 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
                 </div>
                 <div className="emergency-nearby-btns">
                     <a
-                        href="https://www.google.com/maps/search/Trauma+Center+Hospital+near+me/"
+                        href={mapsSearchUrl("Trauma Center Hospital")}
                         target="_blank"
                         rel="noreferrer"
                         className="emergency-nearby-pill"
@@ -318,7 +432,7 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
                         <ExternalLink size={12} />
                     </a>
                     <a
-                        href="https://www.google.com/maps/search/Police+Station+near+me/"
+                        href={mapsSearchUrl("Police Station")}
                         target="_blank"
                         rel="noreferrer"
                         className="emergency-nearby-pill"
@@ -328,13 +442,23 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
                         <ExternalLink size={12} />
                     </a>
                     <a
-                        href="https://www.google.com/maps/search/24+hour+Petrol+Pump+near+me/"
+                        href={mapsSearchUrl("24 hour Petrol Pump")}
                         target="_blank"
                         rel="noreferrer"
                         className="emergency-nearby-pill"
                     >
                         <Car size={15} />
-                        <span>24x7 Fuel & EV Station</span>
+                        <span>24x7 Fuel &amp; EV Station</span>
+                        <ExternalLink size={12} />
+                    </a>
+                    <a
+                        href={mapsSearchUrl("Car Mechanic Tyre Repair")}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="emergency-nearby-pill"
+                    >
+                        <Wrench size={15} />
+                        <span>Mechanic &amp; Tyre Repair</span>
                         <ExternalLink size={12} />
                     </a>
                 </div>

@@ -3,7 +3,7 @@ import {
   SlidersHorizontal, Target, Zap, Save, RotateCcw,
   CheckCircle, Trash2, Sun, Moon, AlertTriangle, Cpu, MapPin,
   HelpCircle, ChevronDown, Shield, Eye, Fingerprint, Activity,
-  Copy, Layers, Sparkles, Check, User, Camera, Upload
+  Copy, Layers, Sparkles, Check, User, Camera, Upload, Download, Languages
 } from "lucide-react";
 import axios from "axios";
 import { API_BASE } from "../api/config";
@@ -77,8 +77,11 @@ export default function AiConfig({
   const [copiedId, setCopiedId] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearDone, setClearDone] = useState(false);
+  const [localCleared, setLocalCleared] = useState(false);
+  const [voiceLang, setVoiceLang] = useState(() => localStorage.getItem("si_voice_lang") || "en-IN");
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<string>(initialTab || "profile");
+  const importInputRef = React.useRef<HTMLInputElement>(null);
 
   // Profile & Avatar State
   const [localAvatar, setLocalAvatar] = useState<string | null>(() => {
@@ -197,6 +200,58 @@ export default function AiConfig({
     setCfg(DEFAULTS);
   };
 
+  const handleExportSettings = () => {
+    const payload = {
+      ai_config: cfg,
+      si_voice_lang: voiceLang,
+      exported_at: new Date().toISOString(),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `smart-infra-settings-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportSettings = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(String(ev.target?.result || "{}"));
+        if (parsed.ai_config) {
+          const merged = { ...DEFAULTS, ...parsed.ai_config };
+          setCfg(merged);
+          localStorage.setItem("ai_config", JSON.stringify(merged));
+        }
+        if (parsed.si_voice_lang) {
+          setVoiceLang(parsed.si_voice_lang);
+          localStorage.setItem("si_voice_lang", parsed.si_voice_lang);
+        }
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2200);
+      } catch {
+        alert("Invalid settings JSON file.");
+      }
+    };
+    reader.readAsText(f);
+    e.target.value = "";
+  };
+
+  const handleClearLocalCache = () => {
+    if (!window.confirm("Clear local report drafts, saved ICE contact, and cached UI preferences?")) return;
+    localStorage.removeItem("si_report_draft");
+    localStorage.removeItem("si_ice_contact");
+    localStorage.removeItem("si_active_tab");
+    localStorage.removeItem("ai_config");
+    setCfg(DEFAULTS);
+    setLocalCleared(true);
+    setTimeout(() => setLocalCleared(false), 3000);
+  };
+
   const handleCopyId = () => {
     navigator.clipboard?.writeText("a84f3c9d-27b1-4e2d");
     setCopiedId(true);
@@ -268,6 +323,31 @@ export default function AiConfig({
         </div>
 
         <div className="aiconfig-header-actions">
+          <input
+            ref={importInputRef}
+            type="file"
+            accept="application/json"
+            hidden
+            onChange={handleImportSettings}
+          />
+          <button
+            type="button"
+            className="aiconfig-btn-secondary"
+            onClick={() => importInputRef.current?.click()}
+            title="Import settings from JSON"
+          >
+            <Upload size={14} />
+            <span>Import</span>
+          </button>
+          <button
+            type="button"
+            className="aiconfig-btn-secondary"
+            onClick={handleExportSettings}
+            title="Export settings to JSON"
+          >
+            <Download size={14} />
+            <span>Export</span>
+          </button>
           <button type="button" className="aiconfig-btn-secondary" onClick={handleReset}>
             <RotateCcw size={14} />
             <span>Reset Defaults</span>
@@ -888,6 +968,38 @@ export default function AiConfig({
               <div className="aiconfig-fields-stack">
                 <div className="aiconfig-field-row">
                   <div className="aiconfig-field-meta">
+                    <label className="aiconfig-field-label">Default Voice Dictation Language</label>
+                    <span className="aiconfig-field-desc">
+                      Preferred language for hands-free voice incident reporting in Report &amp; Track.
+                    </span>
+                  </div>
+                  <div className="aiconfig-field-control">
+                    <div className="aiconfig-lang-select-wrap">
+                      <Languages size={15} />
+                      <select
+                        value={voiceLang}
+                        onChange={(e) => {
+                          setVoiceLang(e.target.value);
+                          localStorage.setItem("si_voice_lang", e.target.value);
+                        }}
+                        className="aiconfig-lang-select"
+                      >
+                        <option value="en-IN">English (India)</option>
+                        <option value="en-US">English (US)</option>
+                        <option value="hi-IN">हिन्दी (Hindi)</option>
+                        <option value="mr-IN">मराठी (Marathi)</option>
+                        <option value="ta-IN">தமிழ் (Tamil)</option>
+                        <option value="te-IN">తెలుగు (Telugu)</option>
+                        <option value="kn-IN">ಕನ್ನಡ (Kannada)</option>
+                        <option value="bn-IN">বাংলা (Bengali)</option>
+                        <option value="es-ES">Español (Spanish)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="aiconfig-field-row">
+                  <div className="aiconfig-field-meta">
                     <label className="aiconfig-field-label">Automated PII Gaussian Redaction</label>
                     <span className="aiconfig-field-desc">
                       When enabled, the edge detector immediately applies a 51x51 Gaussian blur to detected pedestrians, faces, and vehicular registration markers prior to storage.
@@ -951,6 +1063,29 @@ export default function AiConfig({
                     <><CheckCircle size={15} /> Database Purged</>
                   ) : (
                     <><Trash2 size={15} /> Purge All Records</>
+                  )}
+                </button>
+              </div>
+
+              <div className="aiconfig-danger-card" style={{ marginTop: 14 }}>
+                <div>
+                  <div style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--text-main)", marginBottom: 4 }}>
+                    Clear Local Browser Cache &amp; Unsent Drafts
+                  </div>
+                  <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--text-muted)", maxWidth: 520, lineHeight: 1.5 }}>
+                    Removes locally saved report drafts, personal ICE emergency contact, and resets local AI configuration preferences without affecting server records.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  className="aiconfig-btn-secondary"
+                  onClick={handleClearLocalCache}
+                >
+                  {localCleared ? (
+                    <><CheckCircle size={15} style={{ color: "#10b981" }} /> Local Cache Cleared</>
+                  ) : (
+                    <><RotateCcw size={15} /> Clear Local Cache</>
                   )}
                 </button>
               </div>

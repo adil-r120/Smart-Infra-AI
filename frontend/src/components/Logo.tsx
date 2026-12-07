@@ -66,7 +66,16 @@ const Logo: React.FC<LogoProps> = ({
     return (
         <div className="logo-container" style={{ display: "flex", alignItems: "center", gap: "12px" }}>
             <div className="logo-icon-wrapper">
-                <img src="/smart-infra-icon.png" alt="Smart-Infra AI Logo" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+                <img
+                    src="/smart-infra-icon.png"
+                    alt="Smart-Infra AI Logo"
+                    style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                        display: "block"
+                    }}
+                />
             </div>
             {showText && (
                 <div className="logo-text" style={{ fontSize: text, display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -95,14 +104,21 @@ const Logo: React.FC<LogoProps> = ({
                     width: ${wrapper}px;
                     height: ${wrapper}px;
                     border-radius: 12px;
-                    background: #181818;
-                    border: 1px solid rgba(255, 255, 255, 0.12);
-                    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+                    background: #0a1426;
+                    border: 1px solid rgba(56, 189, 248, 0.28);
+                    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.24);
                     display: flex;
                     align-items: center;
                     justify-content: center;
                     overflow: hidden;
                     flex-shrink: 0;
+                    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+                }
+
+                .logo-container:hover .logo-icon-wrapper {
+                    transform: scale(1.04);
+                    border-color: rgba(56, 189, 248, 0.55);
+                    box-shadow: 0 4px 16px rgba(56, 189, 248, 0.22);
                 }
 
                 .logo-text {
