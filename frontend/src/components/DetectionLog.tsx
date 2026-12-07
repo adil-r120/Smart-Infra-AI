@@ -77,7 +77,7 @@ export default function DetectionLog() {
         } finally {
             setLoading(false); setRefreshing(false);
         }
-    }, []);
+    }, [authHeaders]);
 
     useEffect(() => {
         fetchData();
@@ -182,13 +182,25 @@ export default function DetectionLog() {
     };
 
     // ── Bulk Delete ──────────────────────────────────────────────
-    const handleBulkDelete = () => {
-        if (selectedIds.size === 0) return;
-        if (!window.confirm(`Are you sure you want to delete ${selectedIds.size} selected detection(s)? This action cannot be undone.`)) return;
-        // In real implementation, this would call an API endpoint
-        console.log("Deleting IDs:", Array.from(selectedIds));
-        alert("Bulk delete would be implemented with backend API support");
-        setSelectedIds(new Set());
+    const [bulkDeleting, setBulkDeleting] = useState(false);
+    const handleBulkDelete = async () => {
+        if (selectedIds.size === 0 || bulkDeleting) return;
+        const ids = Array.from(selectedIds);
+        if (!window.confirm(`Are you sure you want to delete ${ids.length} selected detection(s)? This action cannot be undone.`)) return;
+        setBulkDeleting(true);
+        try {
+            const results = await Promise.allSettled(
+                ids.map((id) => axios.delete(`${API_BASE}/detections/${id}`, authHeaders))
+            );
+            const failed = results.filter((r) => r.status === "rejected").length;
+            if (failed > 0) {
+                alert(`Deleted ${ids.length - failed} detection(s). ${failed} failed to delete.`);
+            }
+            setSelectedIds(new Set());
+            await fetchData(true);
+        } finally {
+            setBulkDeleting(false);
+        }
     };
 
     if (loading) return (
@@ -252,10 +264,11 @@ export default function DetectionLog() {
                     <div className="log-filters">
                         <span className="filter-label">Entities:</span>
                         {([
-                            { id: "all", label: "All", icon: <Layers /> },
-                            { id: "pothole", label: "Potholes", icon: <MapPin /> },
-                            { id: "vehicle", label: "Vehicles", icon: <Car /> },
-                            { id: "person", label: "People", icon: <Users /> }
+                            { id: "all", label: "All", icon: <Layers size={13} /> },
+                            { id: "pothole", label: "Potholes", icon: <MapPin size={13} /> },
+                            { id: "vehicle", label: "Vehicles", icon: <Car size={13} /> },
+                            { id: "person", label: "People", icon: <Users size={13} /> },
+                            { id: "danger", label: "Critical", icon: <AlertTriangle size={13} /> }
                         ] as const).map(f => (
                             <button
                                 key={f.id}
@@ -267,11 +280,29 @@ export default function DetectionLog() {
                         ))}
                     </div>
 
+                    <div className="log-filters">
+                        <span className="filter-label"><Calendar size={12} style={{ verticalAlign: "-1px", marginRight: 3 }} />Time:</span>
+                        {([
+                            { id: "all", label: "All Time" },
+                            { id: "today", label: `Today (${todayCount})` },
+                            { id: "week", label: "7 Days" },
+                            { id: "month", label: "Month" }
+                        ] as const).map(tf => (
+                            <button
+                                key={tf.id}
+                                className={`log-chip ${timeFilter === tf.id ? 'active' : ''}`}
+                                onClick={() => { setTimeFilter(tf.id); setPage(1); }}
+                            >
+                                {tf.label}
+                            </button>
+                        ))}
+                    </div>
+
                     {selectedIds.size > 0 && (
                         <div className="log-selection-bar slide-up">
                             <span>{selectedIds.size} Selected</span>
-                            <button className="log-btn-danger-sm" onClick={handleBulkDelete}>
-                                <Trash2 size={13} /> Delete
+                            <button className="log-btn-danger-sm" onClick={handleBulkDelete} disabled={bulkDeleting}>
+                                <Trash2 size={13} /> {bulkDeleting ? "Deleting..." : "Delete"}
                             </button>
                         </div>
                     )}
@@ -477,11 +508,12 @@ export default function DetectionLog() {
 
                 .log-toolbar {
                     padding: 14px 24px; border-bottom: 1px solid var(--border);
-                    display: flex; justify-content: space-between; align-items: center; gap: 24px;
+                    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+                    flex-wrap: wrap;
                     background: rgba(255,255,255,0.01);
                 }
 
-                .log-search-wrapper { position: relative; flex: 1; max-width: 300px; }
+                .log-search-wrapper { position: relative; flex: 1; min-width: 220px; max-width: 300px; }
                 .log-search-wrapper svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-muted); }
                 .log-search-wrapper input {
                     width: 100%; padding: 9px 14px 9px 42px; background: var(--bg-hover);
@@ -490,7 +522,7 @@ export default function DetectionLog() {
                 }
                 .log-search-wrapper input:focus { border-color: var(--primary); background: rgba(255,255,255,0.02); }
 
-                .log-filters { display: flex; align-items: center; gap: 8px; }
+                .log-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
                 .filter-label { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.07em; margin-right: 4px; }
 
                 .log-chip {

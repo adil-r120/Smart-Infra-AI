@@ -79,36 +79,18 @@
     color: #ffffff !important;
 }
 
-.admin-mode.dark-theme .top-full-header {
+.dark-theme .top-full-header {
     background: rgba(18, 18, 18, 0.95) !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 
-.admin-mode.dark-theme .sidebar {
+.dark-theme .sidebar {
     background: #121212 !important;
     border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 
-.admin-mode.dark-theme .tab-content-wrapper {
+.dark-theme .tab-content-wrapper {
     background: #121212 !important;
-}
-
-.user-mode.dark-theme .top-full-header {
-    background: rgba(10, 15, 26, 0.82) !important;
-    backdrop-filter: blur(20px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
-}
-
-.user-mode.dark-theme .sidebar {
-    background: rgba(10, 14, 24, 0.82) !important;
-    backdrop-filter: blur(20px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
-    border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
-}
-
-.user-mode.dark-theme .tab-content-wrapper {
-    background: transparent !important;
 }
 
 .light-theme .top-full-header {
@@ -159,11 +141,11 @@
 
 .light-theme {
 
-    & :is(h1, h2, h3, h4, h5, h6):not(.editorial-home-container, .editorial-home-container *, .editorial-home-page, .editorial-home-page *, .how-it-works-backdrop, .how-it-works-backdrop *, .lp-root, .lp-root *) {
+    & :is(h1, h2, h3, h4, h5, h6):not(.editorial-home-container, .editorial-home-container *, .editorial-home-page, .editorial-home-page *, .how-it-works-backdrop, .how-it-works-backdrop *, .lp-root, .lp-root *, .webcam-hud-overlay-pro, .webcam-hud-overlay-pro *, .premium-standby-overlay, .premium-standby-overlay *) {
         color: #020617 !important;
     }
 
-    & :is(p, span, label, div, a, button):not(.editorial-home-container, .editorial-home-container *, .editorial-home-page, .editorial-home-page *, .how-it-works-backdrop, .how-it-works-backdrop *, .lp-root, .lp-root *) {
+    & :is(p, span, label, div, a, button):not(.editorial-home-container, .editorial-home-container *, .editorial-home-page, .editorial-home-page *, .how-it-works-backdrop, .how-it-works-backdrop *, .lp-root, .lp-root *, .webcam-hud-overlay-pro, .webcam-hud-overlay-pro *, .premium-standby-overlay, .premium-standby-overlay *) {
         color: #1e293b !important;
     }
 
