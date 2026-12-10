@@ -5,7 +5,6 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import Sidebar from "../components/Sidebar";
 import StatsGrid from "../components/StatsGrid";
-import AiScanner from "../components/AiScanner";
 import MonitoringMap from "../components/MonitoringMap";
 import AiConfig from "../components/AiConfig";
 import DetectionLog from "../components/DetectionLog";
@@ -54,19 +53,8 @@ const Dashboard: React.FC = () => {
         return localStorage.getItem(key) || user?.name || "";
     });
     const [settingsTab, setSettingsTab] = useState<string>("profile");
-    const [showProfileMenu, setShowProfileMenu] = useState<boolean>(false);
     const [isGlobalFullscreen, setIsGlobalFullscreen] = useState<boolean>(false);
     const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
-    const [headerClock, setHeaderClock] = useState<string>(() =>
-        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    );
-
-    useEffect(() => {
-        const timer = setInterval(() => {
-            setHeaderClock(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-        }, 30000);
-        return () => clearInterval(timer);
-    }, []);
 
     useEffect(() => {
         if (user) {
@@ -105,7 +93,7 @@ const Dashboard: React.FC = () => {
     });
 
     useEffect(() => {
-        if (!user?.is_admin && (activeTab === "Dashboard" || activeTab === "Admin" || activeTab === "History" || activeTab === "Map")) {
+        if (!user?.is_admin && (activeTab === "Dashboard" || activeTab === "Admin" || activeTab === "History" || activeTab === "Map" || activeTab === "Configuration")) {
             setActiveTab("Report");
         } else if (user?.is_admin && (activeTab === "Scanner" || activeTab === "Webcam" || activeTab === "Report" || activeTab === "MyReports" || activeTab === "Emergency")) {
             setActiveTab("Dashboard");
@@ -248,13 +236,10 @@ const Dashboard: React.FC = () => {
             if (showNotifications && !target.closest('.notifications-dropdown') && !target.closest('.notification-trigger-btn')) {
                 setShowNotifications(false);
             }
-            if (showProfileMenu && !target.closest('.profile-menu-dropdown') && !target.closest('.profile-icon-btn')) {
-                setShowProfileMenu(false);
-            }
         };
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [showNotifications, showProfileMenu]);
+    }, [showNotifications]);
 
     // ── UX: Global Fullscreen & Hotkeys ──
     const toggleGlobalFullscreen = () => {
@@ -949,89 +934,6 @@ const Dashboard: React.FC = () => {
         if (activeTab === "Webcam" && webcamResult) drawWebcamDetections();
     }, [webcamResult, activeTab, liveMirror, liveMinConf, privacyMode]);
 
-    const handleSampleSelect = async (samplePath: string) => {
-        try {
-            setLoading(true);
-            setScannerStatus("Loading Sample Image...");
-            const fullUrl = samplePath.startsWith("http")
-                ? samplePath
-                : samplePath.startsWith("/")
-                    ? samplePath
-                    : `${API_BASE}/${samplePath.replace(/^\/?/, '')}`;
-            const res = await fetch(fullUrl);
-            if (!res.ok) {
-                throw new Error(`Failed to load sample image (HTTP ${res.status})`);
-            }
-            const blob = await res.blob();
-            const filename = samplePath.split("/").pop() || "sample_road.jpg";
-            const sampleFile = new File([blob], filename, { type: blob.type || "image/jpeg" });
-            processFile(sampleFile);
-        } catch (e: any) {
-            console.error("Failed to load sample", e);
-            setScannerStatus(e.message || "Failed to load sample image");
-            setLoading(false);
-        }
-    };
-
-    const handleResetScanner = () => {
-        setFile(null);
-        setPreview(null);
-        setScannerResult(null);
-        setScannerStatus(null);
-        if (fileInputRef.current) {
-            fileInputRef.current.value = "";
-        }
-    };
-
-    const handleDetectionsChange = (newDetections: any[]) => {
-        if (newDetections.length > 0) {
-            const newAlerts = newDetections.map((d: any) => ({
-                id: Date.now() + Math.random(),
-                type: d.class === 'pothole' ? 'pothole' : 'structural',
-                severity: d.class === 'pothole' ? 'high' : 'medium',
-                message: `${(d.class || 'Structural').toUpperCase()} detected (Confidence: ${(d.confidence * 100).toFixed(0)}%)`,
-                timestamp: new Date().toISOString(),
-                location: 'Neural Scanner',
-                status: 'pending'
-            }));
-            setAlerts(prev => {
-                const now = Date.now();
-                const filteredNewAlerts = newAlerts.filter((newA: any) => {
-                    const isDuplicate = prev.some(p =>
-                        p.type === newA.type &&
-                        p.message === newA.message &&
-                        (now - new Date(p.timestamp).getTime() < 10000)
-                    );
-                    return !isDuplicate;
-                });
-                if (filteredNewAlerts.length === 0) return prev;
-                return [...filteredNewAlerts, ...prev].slice(0, 20);
-            });
-        }
-    };
-
-    const renderScannerComponent = () => (
-        <AiScanner
-            result={scannerResult}
-            loading={loading}
-            scannerStatus={scannerStatus}
-            isDragging={isDragging}
-            preview={preview}
-            file={file}
-            fileInputRef={fileInputRef}
-            imageRef={imageRef}
-            canvasRef={canvasRef}
-            onFileChange={onFileChange}
-            handleDragOver={(e: any) => { e.preventDefault(); setIsDragging(true); }}
-            handleDragLeave={() => setIsDragging(false)}
-            handleDrop={(e: any) => { e.preventDefault(); setIsDragging(false); const f = e.dataTransfer.files[0]; if (f) processFile(f); }}
-            drawDetections={drawDetections}
-            resetScanner={handleResetScanner}
-            onDetectionsChange={handleDetectionsChange}
-            onSelectSample={handleSampleSelect}
-        />
-    );
-
     return (
         <div className={`dashboard-root ${theme}-theme ${user?.is_admin ? "admin-mode" : "user-mode"}`}>
 
@@ -1221,7 +1123,19 @@ const Dashboard: React.FC = () => {
                     <div className="tab-content-wrapper">
                         {activeTab === "Dashboard" && user?.is_admin && (
                             <div className="animate-in dashboard-home">
-                                <div className="dashboard-header" style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
+                                <div className="dashboard-header" style={{
+                                    marginBottom: 24,
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    flexWrap: 'wrap',
+                                    gap: 16,
+                                    background: 'var(--bg-card)',
+                                    border: '1px solid var(--border)',
+                                    borderRadius: 16,
+                                    padding: '20px 24px',
+                                    boxShadow: 'var(--shadow-sm)'
+                                }}>
                                     <div>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                                             <span style={{
@@ -1233,23 +1147,22 @@ const Dashboard: React.FC = () => {
                                                 fontSize: '0.68rem',
                                                 fontWeight: 800,
                                                 letterSpacing: '0.06em',
-                                                background: 'rgba(56, 189, 248, 0.1)',
-                                                border: '1px solid rgba(56, 189, 248, 0.25)',
-                                                color: '#38bdf8'
+                                                background: 'rgba(16, 185, 129, 0.12)',
+                                                border: '1px solid rgba(16, 185, 129, 0.25)',
+                                                color: '#10b981'
                                             }}>
-                                                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#38bdf8', boxShadow: '0 0 8px #38bdf8', animation: 'pulseDot 2s infinite' }} />
+                                                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }} />
                                                 LIVE
                                             </span>
-                                            
                                         </div>
-                                        <h1 className="dashboard-title" style={{ margin: 0, fontSize: '1.85rem', fontWeight: 900, letterSpacing: '-0.03em' }}>
-                                            {t("dashboard.home.title", "Dashboard")}
+                                        <h1 className="dashboard-title" style={{ margin: 0, fontSize: '1.65rem', fontWeight: 800, letterSpacing: '-0.025em' }}>
+                                            {t("dashboard.home.title", "Operations Dashboard")}
                                         </h1>
                                         <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-                                            Real-time municipal edge monitoring, pavement resilience telemetry, and structural analytics.
+                                            Live road-condition metrics, weather impact, and detection analytics.
                                         </p>
                                     </div>
-                                    <div className="dashboard-actions" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                                    <div className="dashboard-actions" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                                         <button 
                                             className="dash-action-btn" 
                                             onClick={handleRefresh} 
@@ -1258,19 +1171,18 @@ const Dashboard: React.FC = () => {
                                                 display: 'flex',
                                                 alignItems: 'center',
                                                 gap: 8,
-                                                padding: '9px 18px',
-                                                borderRadius: '12px',
-                                                background: 'var(--bg-card)',
-                                                border: '1px solid var(--border)',
-                                                color: 'var(--text-main)',
+                                                padding: '9px 16px',
+                                                borderRadius: 10,
+                                                background: 'var(--primary)',
+                                                border: 'none',
+                                                color: '#0f172a',
                                                 fontWeight: 700,
-                                                fontSize: '0.85rem',
+                                                fontSize: '0.82rem',
                                                 cursor: dashRefreshing ? 'not-allowed' : 'pointer',
-                                                transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                                                boxShadow: 'var(--shadow-sm)'
+                                                transition: 'all 0.2s ease'
                                             }}
                                         >
-                                            <RefreshCw size={16} className={dashRefreshing ? "animate-spin" : ""} style={{ color: '#38bdf8' }} />
+                                            <RefreshCw size={15} className={dashRefreshing ? "animate-spin" : ""} />
                                             <span>{dashRefreshing ? 'Syncing...' : t("dashboard.actions.refresh", "Refresh")}</span>
                                         </button>
                                     </div>
@@ -1397,7 +1309,7 @@ const Dashboard: React.FC = () => {
                                                 type="text"
                                                 value={cameraSource}
                                                 onChange={(e) => setCameraSource(e.target.value)}
-                                                placeholder="IP Camera Stream URL (e.g. http://......"
+                                                placeholder="IP Camera URL (e.g. http://192.168.1.5:8080/video)"
                                                 className="livefeed-ip-input"
                                             />
 
@@ -1408,7 +1320,7 @@ const Dashboard: React.FC = () => {
                                                         setWebcamPlaying(false);
                                                     } else {
                                                         if (!cameraSource.trim()) {
-                                                            alert("Please provide the server link.");
+                                                            setWebcamError("Enter an IP camera stream URL in the box above first.");
                                                             return;
                                                         }
                                                         if (webcamPlaying) {
@@ -1583,9 +1495,9 @@ const Dashboard: React.FC = () => {
                                                     </div>
                                                 </div>
 
-                                                {/* Visual Mode Selector Capsule */}
+                                                {/* Visual Mode Selector */}
                                                 <div className="hud-mode-selector-strip">
-                                                    {(['Normal', 'Thermal', 'Infrared', 'Neural'] as const).map(m => (
+                                                    {(['Normal', 'Thermal', 'Infrared'] as const).map(m => (
                                                         <button
                                                             key={m}
                                                             className={`mode-btn-small ${visualMode === m ? 'active' : ''}`}
@@ -1597,22 +1509,14 @@ const Dashboard: React.FC = () => {
                                                 </div>
                                             </div>
 
-                                            {/* Bottom HUD Edge Bar */}
-                                            <div className="hud-edge-bar" style={{ marginTop: 'auto' }}>
-                                                <div className="hud-intelligence-line">
-                                                    <span className="hud-intel-box">
-                                                        <Eye size={11} /> MODE: {visualMode.toUpperCase()}
-                                                    </span>
-                                                    <span className="hud-intel-box">
-                                                        <Crosshair size={11} /> TARGETS: {detectionHistory.length}
-                                                    </span>
-                                                </div>
+                                            {/* Bottom Bar */}
+                                            <div className="hud-edge-bar" style={{ marginTop: 'auto', justifyContent: 'flex-end' }}>
                                                 <div className="hud-action-strip">
                                                     <button className="hud-action-btn-pro" onClick={captureSnapshot}>
-                                                        <Download size={12} /> {t("dashboard.camera.snapshot", "SNAPSHOT")}
+                                                        <Download size={12} /> {t("dashboard.camera.snapshot", "Snapshot")}
                                                     </button>
                                                     <button className="hud-action-btn-pro danger" onClick={() => setWebcamPlaying(false)}>
-                                                        <X size={12} /> {t("dashboard.camera.endScan", "END SCAN")}
+                                                        <X size={12} /> {t("dashboard.camera.endScan", "Stop")}
                                                     </button>
                                                 </div>
                                             </div>
@@ -1641,13 +1545,13 @@ const Dashboard: React.FC = () => {
                                                         }}
                                                     >
                                                         <Camera size={16} />
-                                                        <span>{t("dashboard.camera.activateWebcam", "Activate Web Camera")}</span>
+                                                        <span>{t("dashboard.camera.activateWebcam", "Start Webcam")}</span>
                                                     </button>
                                                     <button
                                                         className="livefeed-standby-btn secondary"
                                                         onClick={() => {
                                                             if (!cameraSource.trim()) {
-                                                                alert("Please provide the IP stream URL in the input box above.");
+                                                                setWebcamError("Enter an IP camera stream URL in the box above first.");
                                                                 return;
                                                             }
                                                             setWebcamPlaying(true);
@@ -1655,7 +1559,7 @@ const Dashboard: React.FC = () => {
                                                         }}
                                                     >
                                                         <Radio size={16} />
-                                                        <span>{t("dashboard.camera.activateUrl", "Activate IP Camera Feed")}</span>
+                                                        <span>{t("dashboard.camera.activateUrl", "Connect IP Camera")}</span>
                                                     </button>
                                                 </div>
                                             </div>
@@ -1699,7 +1603,7 @@ const Dashboard: React.FC = () => {
                                         <div className="livefeed-panel-header">
                                             <div className="livefeed-panel-title">
                                                 <Database size={14} />
-                                                <span>{t("dashboard.log.title", "Live Detection Telemetry")}</span>
+                                                <span>{t("dashboard.log.title", "Recent Detections")}</span>
                                                 <span className="livefeed-panel-badge">
                                                     {detectionHistory.length}
                                                 </span>
@@ -1732,7 +1636,7 @@ const Dashboard: React.FC = () => {
                                                 const isMed = d.confidence >= 0.4 && d.confidence < 0.7;
                                                 const confidenceStatus = isHigh ? "High" : isMed ? "Medium" : "Low";
                                                 const statusColor = isHigh ? "#10b981" : isMed ? "#f59e0b" : "#ef4444";
-                                                const icon = d.class === 'person' ? '👤' : d.class === 'pothole' ? '🕳️' : '🚗';
+                                                const IconComp = d.class === 'person' ? Users : d.class === 'pothole' ? AlertTriangle : Car;
 
                                                 return (
                                                     <div
@@ -1742,7 +1646,7 @@ const Dashboard: React.FC = () => {
                                                     >
                                                         <div className="livefeed-card-header">
                                                             <span className="livefeed-card-class">
-                                                                <span className="livefeed-class-emoji">{icon}</span>
+                                                                <IconComp size={14} style={{ color }} />
                                                                 {d.class}
                                                             </span>
                                                             <span

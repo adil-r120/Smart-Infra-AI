@@ -1,5 +1,7 @@
 import requests
 import httpx
+import asyncio
+import threading
 # pyright: ignore[reportMissingImports]
 from fastapi.responses import StreamingResponse
 import io
@@ -64,6 +66,19 @@ LOGIN_RATE_LIMIT_WINDOW_SECONDS = int(
 ADMIN_INVITE_TTL_HOURS = int(os.getenv("ADMIN_INVITE_TTL_HOURS", "24"))
 
 
+def _warmup_models():
+    """Pre-load and warm up YOLO models in the background so the first /detect call is fast."""
+    try:
+        m_p, m_g, m_m = get_yolo_models()
+        dummy = np.zeros((320, 320, 3), dtype=np.uint8)
+        for m in (m_p, m_g, m_m):
+            if m is not None:
+                m.predict(dummy, verbose=False)
+        print("[AI] Models warmed up and ready.")
+    except Exception as e:
+        print(f"[AI] Warmup skipped: {e}")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # Ensure necessary directories exist
@@ -72,6 +87,7 @@ async def lifespan(_app: FastAPI):
     # Keep schema up to date for security tables (skip in test isolation mode)
     if os.getenv("TESTING") != "1":
         init_db()
+        threading.Thread(target=_warmup_models, daemon=True).start()
     yield
 
 # Single canonical FastAPI instance with lifespan
@@ -696,90 +712,86 @@ async def detect_anomalies(
     np_arr = np.frombuffer(contents, np.uint8)
     img = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
     if img is None:
-        print("[DETECTION ERROR] Failed to read image")
         return {"error": "Invalid image"}
+
+    orig_h, orig_w = img.shape[:2]
+    max_dim = max(orig_h, orig_w)
+    scale_back = 1.0
+    infer_img = img
+    if max_dim > 1280:
+        scale_down = 1280.0 / max_dim
+        new_w = max(1, int(round(orig_w * scale_down)))
+        new_h = max(1, int(round(orig_h * scale_down)))
+        infer_img = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
+        scale_back = orig_w / new_w
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     temp_filename = f"scan_{ts}_{random.randint(100, 999)}.jpg"
     temp_path = os.path.join(_results_dir, temp_filename)
 
-    print(f"[DETECTION] Image shape: {img.shape}, GPS: ({latitude}, {longitude})")
-
     yolo_conf = float(os.getenv("DETECTION_THRESHOLD", "0.25"))
     pothole_conf = max(yolo_conf, float(os.getenv("POTHOLE_THRESHOLD", "0.25")))
-    print(f"[DETECTION] Using confidence thresholds: general={yolo_conf}, pothole={pothole_conf}")
 
     model_pothole, model_general, model_multi = get_yolo_models()
 
+    # Run all loaded models concurrently to cut inference latency
+    async def _run_model(model, conf_val: float, use_iou: bool = True):
+        if model is None:
+            return None
+        if use_iou:
+            return await run_in_threadpool(model.predict, infer_img, conf=conf_val, iou=0.45, verbose=False)
+        return await run_in_threadpool(model.predict, infer_img, conf=conf_val, verbose=False)
+
+    res_pothole, res_general, res_multi = await asyncio.gather(
+        _run_model(model_pothole, pothole_conf, True),
+        _run_model(model_general, yolo_conf, True),
+        _run_model(model_multi, yolo_conf, False),
+    )
+
+    def _scale_box(b_xyxy) -> list[int]:
+        if scale_back == 1.0:
+            return [int(v) for v in b_xyxy]
+        return [int(round(float(v) * scale_back)) for v in b_xyxy]
+
     # ── Model A: Pothole-Specific Model (best.pt) ──────────────────────────
     potholes = []
-    if model_pothole is not None:
-        print("[DETECTION] Running pothole model...")
-        res_pothole = await run_in_threadpool(model_pothole.predict, img, conf=pothole_conf, iou=0.45, verbose=False)
+    if res_pothole is not None:
         for r in res_pothole:
             if r.boxes is None:
                 continue
-            print(f"[DETECTION] Pothole model found {len(r.boxes)} boxes")
             for b in r.boxes:  # type: ignore
-                box = [int(v) for v in b.xyxy[0]]
-                conf = float(b.conf[0])
                 potholes.append(
-                    {"bbox": box, "class": "pothole", "confidence": conf})
+                    {"bbox": _scale_box(b.xyxy[0]), "class": "pothole", "confidence": float(b.conf[0])})
 
     # ── Model B: General COCO Objects (yolov8n.pt) ─────────────────────────
     objects = []
-    if model_general is not None:
-        print("[DETECTION] Running general object model...")
-        res_general = await run_in_threadpool(model_general.predict, img, conf=yolo_conf, iou=0.45, verbose=False)
+    if res_general is not None:
         for r in res_general:
             if r.boxes is None:
                 continue
             for b in r.boxes:  # type: ignore
                 cls_id = int(b.cls[0])
-                cls_name_temp = model_general.names.get(cls_id, "unknown")
-                print(f"[DETECTION] General: class_id={cls_id} ({cls_name_temp}) conf={float(b.conf[0]):.2f}")
                 if cls_id in GENERAL_CLASSES:
-                    cls_name = GENERAL_CLASSES[cls_id]
-                    box = [int(v) for v in b.xyxy[0]]
-                    conf = float(b.conf[0])
                     objects.append(
-                        {"bbox": box, "class": cls_name, "confidence": conf})
-        print(f"[DETECTION] General model found {len(objects)} relevant objects")
+                        {"bbox": _scale_box(b.xyxy[0]), "class": GENERAL_CLASSES[cls_id], "confidence": float(b.conf[0])})
 
     # Suppress false-positive potholes overlapping people/vehicles (e.g. face/hair/clothing)
-    before_count = len(potholes)
     potholes = _filter_pothole_false_positives(potholes, objects, img_shape=img.shape)
     potholes = _deduplicate_overlapping_boxes(potholes)
     objects = _deduplicate_overlapping_boxes(objects)
-    if len(potholes) != before_count:
-        print(f"[DETECTION] Filtered {before_count - len(potholes)} false-positive/overlapping pothole(s)")
 
     # ── Model C: Multi-Class Infrastructure Model (best_multi.pt) ──────────
-    # Detects: pothole(0), garbage(1), leakage(2)
-    # Only active after running ai/train_multiclass.py
     infra_detections: list[dict[str, Any]] = []
-    if model_multi is not None:
-        print("[DETECTION] Running multi-class infrastructure model...")
-        res_multi = await run_in_threadpool(model_multi.predict, img, conf=yolo_conf, verbose=False)
+    if res_multi is not None:
         for r in res_multi:
             if r.boxes is None:
                 continue
-            print(f"[DETECTION] Multi-model found {len(r.boxes)} boxes")
             for b in r.boxes:  # type: ignore
                 cls_id = int(b.cls[0])
                 cls_name = INFRA_CLASSES.get(cls_id, "unknown")
-                box = [int(v) for v in b.xyxy[0]]
-                conf = float(b.conf[0])
                 if cls_name != "pothole":  # Avoid double-counting potholes from model_pothole
                     infra_detections.append(
-                        {"bbox": box, "class": cls_name, "confidence": conf})
-                    print(
-                        f"[DETECTION] Multi-class: {cls_name} conf={conf:.2f}")
-        print(
-            f"[DETECTION] Multi-model extra detections: {len(infra_detections)} (garbage/leakage)")
-    else:
-        print(
-            "[DETECTION] Multi-class model not loaded — skipping garbage/leakage detection")
+                        {"bbox": _scale_box(b.xyxy[0]), "class": cls_name, "confidence": float(b.conf[0])})
 
     print(f"[DETECTION] Totals — Potholes: {len(potholes)}, Objects: {len(objects)}, Infra: {len(infra_detections)}")
 

@@ -116,7 +116,7 @@ const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({ stats }) => {
             {/* ══════════════════════════════════════════════════════════════════
                 ROW 1: RADAR PROFILE & OBJECT DISTRIBUTION
             ══════════════════════════════════════════════════════════════════ */}
-            <div className="dashboard-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: "20px", marginBottom: "20px" }}>
+            <div className="dashboard-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: "20px", marginBottom: "20px" }}>
                 
                 {/* 1. Infrastructure Integrity Profile - Radar Chart */}
                 <div className="stat-card" style={chartCardStyle}>
@@ -270,7 +270,7 @@ const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({ stats }) => {
             {/* ══════════════════════════════════════════════════════════════════
                 ROW 2: 7-DAY DEGRADATION vs RESOLUTION & SEVERITY DONUT
             ══════════════════════════════════════════════════════════════════ */}
-            <div className="dashboard-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: "20px", marginBottom: "20px" }}>
+            <div className="dashboard-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: "20px", marginBottom: "20px" }}>
                 
                 {/* 3. 7-Day Deterioration vs Resolution Area Chart */}
                 <div className="stat-card" style={chartCardStyle}>
@@ -442,7 +442,7 @@ const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({ stats }) => {
             {/* ══════════════════════════════════════════════════════════════════
                 ROW 3: ZONAL SLA RESPONSE TIME & TREND CHARTS
             ══════════════════════════════════════════════════════════════════ */}
-            <div className="dashboard-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: "20px" }}>
+            <div className="dashboard-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: "20px" }}>
                 
                 {/* 5. Zonal SLA & Response Speed Composed Chart */}
                 <div className="stat-card" style={chartCardStyle}>

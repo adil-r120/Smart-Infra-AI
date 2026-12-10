@@ -86,7 +86,7 @@ const Logo: React.FC<LogoProps> = ({
 
             {/* Live weather badge — always visible in header */}
             {weather.temp !== null && (
-                <div className="logo-weather-badge" title={`${weather.condition} — live local weather`}>
+                <div className="logo-weather-badge" title={`${weather.condition} (live local weather)`}>
                     <WeatherIcon size={12} />
                     <span>{weather.temp}°C</span>
                     <span style={{ opacity: 0.7 }}>{weather.condition}</span>

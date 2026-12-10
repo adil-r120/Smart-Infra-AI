@@ -109,7 +109,7 @@ const SAFETY_PROTOCOLS = [
     },
     {
         title: "Fallen Live High-Voltage Cable",
-        desc: "Stay inside your vehicle — the rubber tires act as insulators. Never step onto the ground near a cable. Call 1912 immediately and warn pedestrians to maintain a 15-meter radius.",
+        desc: "Stay inside your vehicle, as the rubber tires act as insulators. Never step onto the ground near a cable. Call 1912 immediately and warn pedestrians to maintain a 15-meter radius.",
         icon: Zap
     },
     {
@@ -172,9 +172,9 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
 
     const getSosMessage = () => {
         if (gpsCoords) {
-            return `🚨 ROADWAY DISTRESS SOS: I require immediate road assistance.\n📍 Coordinates: ${gpsCoords.lat}, ${gpsCoords.lng}\n🗺️ Live Map: https://maps.google.com/?q=${gpsCoords.lat},${gpsCoords.lng}\nSent via Smart-Infra AI Emergency Portal.`;
+            return `EMERGENCY SOS: I need immediate road assistance.\nLocation: ${gpsCoords.lat}, ${gpsCoords.lng}\nMap: https://maps.google.com/?q=${gpsCoords.lat},${gpsCoords.lng}`;
         }
-        return `🚨 ROADWAY DISTRESS SOS: I require immediate emergency assistance on the roadway. Sent via Smart-Infra AI Emergency Portal.`;
+        return `EMERGENCY SOS: I need immediate road assistance.`;
     };
 
     const handleCopySosMessage = () => {
@@ -218,26 +218,14 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
 
     return (
         <div className="emergency-root animate-in">
-            {/* ── Top Emergency Header Banner ── */}
+            {/* ── Top Emergency Header ── */}
             <div className="emergency-hero-card">
-                <div className="emergency-hero-orb" />
                 <div className="emergency-hero-content">
-                    <div className="emergency-badge-strip">
-                        <span className="emergency-badge-chip">
-                            <LifeBuoy size={14} className="emergency-spin" />
-                            <span>24x7 Road Rescue Network</span>
-                        </span>
-                        <span className="emergency-status-live">
-                            <span className="emergency-dot" />
-                            <span>Emergency Gateways Active</span>
-                        </span>
-                    </div>
-
                     <h1 className="emergency-title">
-                        Roadside Emergency & Helplines
+                        Roadside Emergency &amp; Helplines
                     </h1>
                     <p className="emergency-subtitle">
-                        Direct toll-free speed-dials to National Highways (1033), Municipal Disaster Control (1916), Police (112), and Trauma Paramedics (108).
+                        Direct toll-free numbers for Highways (1033), Municipal Control (1916), Police (112), and Ambulance (108).
                     </p>
                 </div>
 
@@ -246,7 +234,7 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
                     <div className="emergency-sos-header">
                         <div className="emergency-sos-label">
                             <MapPin size={16} />
-                            <span>Your Live Distress GPS</span>
+                            <span>Your Current Location</span>
                         </div>
                         <button
                             type="button"
@@ -415,9 +403,9 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
             {/* ── Rapid Nearby Services Finder ── */}
             <div className="emergency-nearby-banner">
                 <div className="emergency-nearby-left">
-                    <h3 className="emergency-nearby-title">Need Nearby Physical Facilities?</h3>
+                    <h3 className="emergency-nearby-title">Nearby Emergency Services</h3>
                     <p className="emergency-nearby-desc">
-                        Instantly open GPS mapping to route to the nearest emergency trauma center, 24-hour fuel pump, or local police station.
+                        Open Google Maps to find the closest hospital, police station, fuel pump, or mechanic.
                     </p>
                 </div>
                 <div className="emergency-nearby-btns">
@@ -428,7 +416,7 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
                         className="emergency-nearby-pill"
                     >
                         <Ambulance size={15} />
-                        <span>Nearest Trauma Hospital</span>
+                        <span>Nearest Hospital</span>
                         <ExternalLink size={12} />
                     </a>
                     <a
@@ -438,7 +426,7 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
                         className="emergency-nearby-pill"
                     >
                         <Shield size={15} />
-                        <span>Nearest Police Station</span>
+                        <span>Police Station</span>
                         <ExternalLink size={12} />
                     </a>
                     <a
@@ -448,7 +436,7 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
                         className="emergency-nearby-pill"
                     >
                         <Car size={15} />
-                        <span>24x7 Fuel &amp; EV Station</span>
+                        <span>Fuel &amp; EV</span>
                         <ExternalLink size={12} />
                     </a>
                     <a
@@ -458,17 +446,17 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
                         className="emergency-nearby-pill"
                     >
                         <Wrench size={15} />
-                        <span>Mechanic &amp; Tyre Repair</span>
+                        <span>Mechanic &amp; Tyre</span>
                         <ExternalLink size={12} />
                     </a>
                 </div>
             </div>
 
-            {/* ── Emergency Safety Protocols ── */}
+            {/* ── Roadside Safety Tips ── */}
             <div className="emergency-section-header" style={{ marginTop: 24 }}>
                 <div>
-                    <h2 className="emergency-section-title">Critical Roadside Triage Protocols</h2>
-                    <p className="emergency-section-desc">Immediate actions mandated for public roadway hazards</p>
+                    <h2 className="emergency-section-title">Roadside Safety Tips</h2>
+                    <p className="emergency-section-desc">Quick steps to stay safe while waiting for help</p>
                 </div>
             </div>
 
@@ -493,9 +481,9 @@ const RoadEmergency: React.FC<RoadEmergencyProps> = ({ onNavigateToReport }) => 
             {onNavigateToReport && (
                 <div className="emergency-nonurgent-card">
                     <div>
-                        <div className="emergency-nonurgent-title">Not an immediate life-safety emergency?</div>
+                        <div className="emergency-nonurgent-title">Not an immediate emergency?</div>
                         <div className="emergency-nonurgent-desc">
-                            Report non-critical potholes, broken streetlights, or drainage fissures with photo evidence for municipal repair scheduling.
+                            Report potholes, broken streetlights, or waterlogging with a photo for municipal repair.
                         </div>
                     </div>
                     <button

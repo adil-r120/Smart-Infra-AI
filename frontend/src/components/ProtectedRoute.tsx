@@ -172,7 +172,7 @@ export default function ProtectedRoute() {
                                 boxShadow: "0 8px 16px -4px rgba(249, 115, 22, 0.35)"
                             }}
                         >
-                            I've Allowed Location — Continue
+                            Continue
                         </button>
                         <style>{`
                             @keyframes pulse { 0% { transform: scale(0.95); opacity: 0.8; } 50% { transform: scale(1.05); opacity: 1; } 100% { transform: scale(0.95); opacity: 0.8; } }

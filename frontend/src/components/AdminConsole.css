@@ -147,17 +147,39 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 10px 16px;
+    padding: 9px 15px;
     border-radius: 10px;
     font-size: 0.8125rem;
-    font-weight: 800;
-    letter-spacing: 0.02em;
-    color: white;
-    background: linear-gradient(135deg, #2563eb, #6366f1);
+    font-weight: 700;
+    color: #ffffff;
+    background: linear-gradient(135deg, #2563eb, #4f46e5);
     border: none;
+    white-space: nowrap;
     cursor: pointer;
-    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
     transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.admin-action-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 15px;
+    border-radius: 10px;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--text-main, #f3f4f6);
+    background: var(--bg-surface, rgba(255, 255, 255, 0.04));
+    border: 1px solid var(--border, #3f3f46);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.admin-action-btn-secondary:hover {
+    border-color: var(--primary, #38bdf8);
+    color: var(--primary, #38bdf8);
+    transform: translateY(-1px);
 }
 
 .admin-action-btn-ai:hover {
@@ -359,20 +381,20 @@
 }
 
 .admin-stat-title {
-    font-size: 0.6875rem;
-    font-weight: 800;
+    font-size: 0.75rem;
+    font-weight: 700;
     color: var(--text-muted, #a1a1aa);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    margin-top: 3px;
+    letter-spacing: 0.04em;
+    margin-top: 4px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
 .admin-stat-subdetail {
-    font-size: 0.6875rem;
-    font-weight: 700;
+    font-size: 0.75rem;
+    font-weight: 600;
     color: var(--text-muted, #71717a);
     margin-top: 4px;
     display: flex;

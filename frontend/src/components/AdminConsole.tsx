@@ -735,20 +735,22 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ alerts: initialAlerts = [],
                 </div>
             ) : (
                 <>
-                    {/* ═══════════════════════════════════════════════════════════
-                        EXECUTIVE COMMAND CENTER HEADER
-                    ═══════════════════════════════════════════════════════════ */}
+                    {/* ── Console Header ── */}
                     <header className="admin-command-header">
                         <div className="admin-command-intro">
                             <div className="admin-header-badge-row">
+                                <span className="admin-system-badge">
+                                    <span className="admin-pulse-dot" />
+                                    Health Index: {healthIndex}%
+                                </span>
                                 <span className="admin-timestamp-sync">
                                     <Clock size={12} />
                                     Synced {lastSynced.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                                 </span>
                             </div>
-                            <h2 className="admin-command-title">Infrastructure Management Console</h2>
+                            <h2 className="admin-command-title">Operations Console</h2>
                             <p className="admin-command-subtitle">
-                                Autonomous edge telemetry, incident triage, crew dispatch, personnel administration, and tamper-resistant audit control.
+                                Review citizen reports, dispatch repair crews, manage staff, and audit system activity.
                             </p>
                         </div>
 
@@ -757,38 +759,33 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ alerts: initialAlerts = [],
                                 type="button"
                                 className="admin-action-btn-ai"
                                 onClick={() => setIsBriefingOpen(true)}
-                                title="Run generative AI tactical analysis over municipal dataset"
+                                title="Generate executive summary of current road & report data"
                             >
-                                <Sparkles size={16} />
-                                <span>AI Strategic Briefing</span>
+                                <Sparkles size={15} />
+                                <span>Briefing</span>
                             </button>
 
                             <button
                                 type="button"
-                                className="admin-action-btn-ai"
-                                style={{
-                                    background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.18), rgba(99, 102, 241, 0.18))',
-                                    border: '1px solid rgba(56, 189, 248, 0.4)',
-                                    color: '#38bdf8'
-                                }}
+                                className="admin-action-btn-secondary"
                                 onClick={() => {
                                     handleFetchKbDocs();
                                     setCopilotModalOpen(true);
                                 }}
-                                title="Open Civil Engineering SOP Knowledge Base & Interactive Copilot"
+                                title="Open Civil Engineering SOP Knowledge Base & Copilot"
                             >
-                                <Wrench size={16} />
-                                <span>AI Engineering Copilot (RAG)</span>
+                                <Wrench size={15} />
+                                <span>Engineering SOPs</span>
                             </button>
 
                             <button
                                 type="button"
                                 className="admin-action-btn-primary"
                                 onClick={() => setCreateWoModal(true)}
-                                title="Dispatch field maintenance order"
+                                title="Create a new maintenance work order"
                             >
-                                <Plus size={16} />
-                                <span>+ Dispatch Order</span>
+                                <Plus size={15} />
+                                <span>New Work Order</span>
                             </button>
 
                             <button
@@ -796,7 +793,7 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ alerts: initialAlerts = [],
                                 className="admin-action-btn-refresh"
                                 onClick={fetchAdminData}
                                 disabled={loading}
-                                title="Synchronize telemetry"
+                                title="Refresh data"
                             >
                                 <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
                                 <span>Sync</span>
@@ -818,7 +815,7 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ alerts: initialAlerts = [],
                             <div className="admin-stat-icon-wrap"><BarChart3 size={20} /></div>
                             <div className="admin-stat-data">
                                 <div className="admin-stat-number">{stats.total}</div>
-                                <div className="admin-stat-title">Infrastructure Reports</div>
+                                <div className="admin-stat-title">Reports</div>
                                 <div className="admin-stat-subdetail">
                                     <span className="pill-pending">{stats.pending} Pending</span>
                                     <span className="pill-sep">•</span>
@@ -837,7 +834,7 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ alerts: initialAlerts = [],
                             <div className="admin-stat-icon-wrap"><CheckSquare size={20} /></div>
                             <div className="admin-stat-data">
                                 <div className="admin-stat-number">{stats.work_orders_count}</div>
-                                <div className="admin-stat-title">Fleet Work Orders</div>
+                                <div className="admin-stat-title">Work Orders</div>
                                 <div className="admin-stat-subdetail">
                                     <span>{workOrders.filter(w => w.status !== "Repaired").length} Dispatched</span>
                                 </div>
@@ -854,7 +851,7 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ alerts: initialAlerts = [],
                             <div className="admin-stat-icon-wrap"><Users size={20} /></div>
                             <div className="admin-stat-data">
                                 <div className="admin-stat-number">{stats.users_count}</div>
-                                <div className="admin-stat-title">Staff & Engineers</div>
+                                <div className="admin-stat-title">Staff</div>
                                 <div className="admin-stat-subdetail">
                                     <span>{users.filter(u => u.is_admin).length} Admins • {users.filter(u => !u.is_admin).length} Crews</span>
                                 </div>
@@ -871,9 +868,9 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ alerts: initialAlerts = [],
                             <div className="admin-stat-icon-wrap"><Shield size={20} /></div>
                             <div className="admin-stat-data">
                                 <div className="admin-stat-number">{auditLogs.length}</div>
-                                <div className="admin-stat-title">Security Audit Logs</div>
+                                <div className="admin-stat-title">Audit Log</div>
                                 <div className="admin-stat-subdetail">
-                                    <span>Tamper-Resistant</span>
+                                    <span>System Events</span>
                                 </div>
                             </div>
                         </div>
@@ -891,61 +888,17 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ alerts: initialAlerts = [],
                             </div>
                             <div className="admin-stat-data">
                                 <div className="admin-stat-number">{systemAlerts.length}</div>
-                                <div className="admin-stat-title">Telemetry Alerts</div>
+                                <div className="admin-stat-title">Alerts</div>
                                 <div className="admin-stat-subdetail">
                                     <span style={{ color: systemAlerts.length ? '#ef4444' : '#10b981' }}>
-                                        {systemAlerts.length ? `${systemAlerts.length} Active Triggers` : 'Nominal'}
+                                        {systemAlerts.length ? `${systemAlerts.length} Active` : 'All Clear'}
                                     </span>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    {/* ═══════════════════════════════════════════════════════════
-                        URBAN HEALTH & SYSTEM DIAGNOSTICS HUD
-                    ═══════════════════════════════════════════════════════════ */}
-                    <div className="urban-health-hero">
-                        <div className="health-left">
-                            <div className="health-score-ring">
-                                <svg viewBox="0 0 36 36" className="circular-chart">
-                                    <path className="circle-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                                    <path
-                                        className="circle"
-                                        strokeDasharray={`${healthIndex}, 100`}
-                                        d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                                    />
-                                    <text x="18" y="20.35" className="percentage">{healthIndex}%</text>
-                                </svg>
-                            </div>
-                            <div className="health-text">
-                                <div className="health-title-row">
-                                    <h3>MUNICIPAL HEALTH INDEX</h3>
-                                    <span className="health-status-badge">ZONE COMPLIANCE OPTIMAL</span>
-                                </div>
-                                <p>Live calculation factoring resolved hazards, SLA triage velocity, and active crew response.</p>
-                            </div>
-                        </div>
-                        <div className="health-right">
-                            <div className="edge-metrics-hud">
-                                <div className="hud-metric-box">
-                                    <span className="hud-metric-label">RESPONSE SLA</span>
-                                    <span className="hud-metric-val">3.2 hrs avg</span>
-                                </div>
-                                <div className="hud-metric-box">
-                                    <span className="hud-metric-label">PRIVACY MESH</span>
-                                    <span className="hud-metric-val" style={{ color: '#10b981' }}>100% Redacted</span>
-                                </div>
-                                <div className="hud-metric-box">
-                                    <span className="hud-metric-label">ACTIVE CREWS</span>
-                                    <span className="hud-metric-val">{workOrders.filter(w => w.status !== "Repaired").length} Deployed</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* ═══════════════════════════════════════════════════════════
-                        SEGMENTED NAVIGATION STRIP
-                    ═══════════════════════════════════════════════════════════ */}
+                    {/* ── Navigation Tabs ── */}
                     <nav className="admin-nav-strip">
                         <button
                             type="button"
@@ -953,7 +906,7 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ alerts: initialAlerts = [],
                             onClick={() => setActiveTab('issues')}
                         >
                             <BarChart3 size={15} />
-                            <span>Infrastructure Reports</span>
+                            <span>Reports</span>
                             <span className="admin-nav-count">{stats.total}</span>
                         </button>
                         <button
@@ -962,7 +915,7 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ alerts: initialAlerts = [],
                             onClick={() => setActiveTab('work-orders')}
                         >
                             <CheckSquare size={15} />
-                            <span>Fleet Work Orders</span>
+                            <span>Work Orders</span>
                             <span className="admin-nav-count">{stats.work_orders_count}</span>
                         </button>
                         <button
@@ -971,7 +924,7 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ alerts: initialAlerts = [],
                             onClick={() => setActiveTab('personnel')}
                         >
                             <Users size={15} />
-                            <span>Staff & Personnel</span>
+                            <span>Staff</span>
                             <span className="admin-nav-count">{stats.users_count}</span>
                         </button>
                         <button
@@ -980,7 +933,7 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ alerts: initialAlerts = [],
                             onClick={() => setActiveTab('audit-logs')}
                         >
                             <Shield size={15} />
-                            <span>Security Audit Ledger</span>
+                            <span>Audit Log</span>
                             <span className="admin-nav-count">{auditLogs.length}</span>
                         </button>
                         <button
@@ -989,7 +942,7 @@ const AdminConsole: React.FC<AdminConsoleProps> = ({ alerts: initialAlerts = [],
                             onClick={() => setActiveTab('alerts')}
                         >
                             <Bell size={15} />
-                            <span>Telemetry Alerts</span>
+                            <span>Alerts</span>
                             <span className="admin-nav-count">{systemAlerts.length}</span>
                         </button>
                     </nav>

@@ -4,7 +4,8 @@ import {
     Camera, MapPin, Send, CheckCircle, Navigation, Info, Upload, 
     X, AlertCircle, Loader, Calendar, Video, Download, ClipboardList, 
     Plus, Activity, Sparkles, ShieldCheck, Cpu, ArrowRight, CheckCheck,
-    FileText, Clock, Wrench, RefreshCw, Layers, Mic, MicOff, Languages, Radio, Scan
+    FileText, Clock, Wrench, RefreshCw, Layers, Mic, MicOff, Languages, Radio, Scan,
+    AlertTriangle, Lightbulb, Trees, Droplets, TrafficCone, Trash2, Construction
 } from "lucide-react";
 import { API_BASE } from "../api/config";
 import { useAuth } from "../context/AuthContext";
@@ -24,25 +25,25 @@ const VOICE_LANGUAGES = [
 ];
 
 const CATEGORIES = [
-    { id: "pothole", label: "Pothole", icon: "🕳️" },
-    { id: "broken_streetlight", label: "Streetlight", icon: "💡" },
-    { id: "fallen_tree", label: "Fallen Tree", icon: "🌳" },
-    { id: "flooding", label: "Flooding", icon: "🌊" },
-    { id: "traffic_signal", label: "Traffic Signal", icon: "🚦" },
-    { id: "garbage_dump", label: "Garbage Dump", icon: "🗑️" },
-    { id: "road_damage", label: "Road Damage", icon: "🛣️" },
-    { id: "other", label: "Other Hazard", icon: "📋" }
+    { id: "pothole", label: "Pothole", Icon: AlertTriangle },
+    { id: "broken_streetlight", label: "Streetlight", Icon: Lightbulb },
+    { id: "fallen_tree", label: "Fallen Tree", Icon: Trees },
+    { id: "flooding", label: "Flooding", Icon: Droplets },
+    { id: "traffic_signal", label: "Traffic Signal", Icon: TrafficCone },
+    { id: "garbage_dump", label: "Garbage", Icon: Trash2 },
+    { id: "road_damage", label: "Road Damage", Icon: Construction },
+    { id: "other", label: "Other", Icon: ClipboardList }
 ];
 
 const CATEGORY_FORECAST: Record<string, { priority: string; class: string; text: string }> = {
-    pothole: { priority: "High Priority", class: "priority-high", text: "⚡ Priority Code A-1 · Automated Work Order Generation" },
-    broken_streetlight: { priority: "Medium Priority", class: "priority-medium", text: "💡 Priority Code B-2 · Nighttime Public Safety Routine" },
-    fallen_tree: { priority: "Critical Priority", class: "priority-critical", text: "🚨 Priority Code A-0 · Roadway Obstruction Emergency" },
-    flooding: { priority: "Critical Priority", class: "priority-critical", text: "🌊 Priority Code A-0 · Drainage & Flood Control Rapid Response" },
-    traffic_signal: { priority: "High Priority", class: "priority-high", text: "🚦 Priority Code A-1 · Electrical & Traffic Signal Priority" },
-    garbage_dump: { priority: "Medium Priority", class: "priority-medium", text: "🗑️ Priority Code B-1 · Municipal Sanitation Dispatch" },
-    road_damage: { priority: "High Priority", class: "priority-high", text: "🛣️ Priority Code A-2 · Structural Asphalt Resurfacing" },
-    other: { priority: "Standard Priority", class: "priority-medium", text: "📋 Standard Review · Municipal Engineering Assessment" },
+    pothole: { priority: "High Priority", class: "priority-high", text: "High Priority · Auto Work Order" },
+    broken_streetlight: { priority: "Medium Priority", class: "priority-medium", text: "Medium Priority · Lighting Crew" },
+    fallen_tree: { priority: "Critical Priority", class: "priority-critical", text: "Critical · Road Obstruction" },
+    flooding: { priority: "Critical Priority", class: "priority-critical", text: "Critical · Drainage Dispatch" },
+    traffic_signal: { priority: "High Priority", class: "priority-high", text: "High Priority · Signal Maintenance" },
+    garbage_dump: { priority: "Medium Priority", class: "priority-medium", text: "Medium Priority · Sanitation Crew" },
+    road_damage: { priority: "High Priority", class: "priority-high", text: "High Priority · Resurfacing Team" },
+    other: { priority: "Standard Priority", class: "priority-medium", text: "Standard Review · Municipal Triage" },
 };
 
 interface ReportIssueProps {
@@ -366,7 +367,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
             if (potholes.length) parts.push(`${potholes.length} Pothole${potholes.length > 1 ? "s" : ""}`);
             if (infra.length) parts.push(`${infra.length} Hazard${infra.length > 1 ? "s" : ""}`);
             if (objects.length) parts.push(`${objects.length} Traffic`);
-            setScanSummary(parts.length ? `AI Detected: ${parts.join(" · ")}` : "No defects auto-detected — you can still submit manually");
+            setScanSummary(parts.length ? `AI Detected: ${parts.join(" · ")}` : "No defects auto-detected. You can still submit manually.");
 
             if (!selectedCategory) {
                 if (potholes.length > 0) handleCategoryClick("pothole");
@@ -682,51 +683,51 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                     <MyReports onReportNew={() => setView("form")} />
                 </div>
             ) : success ? (
-                /* ── SUCCESS HOLOGRAPHIC TICKET SCREEN ── */
+                /* ── REPORT SUBMITTED CONFIRMATION ── */
                 <div className="report-success-screen">
                     <div className="report-success-orb">
-                        <CheckCheck size={42} strokeWidth={2.5} />
+                        <CheckCheck size={40} strokeWidth={2.5} />
                     </div>
 
-                    <h2 className="report-success-title">Incident Successfully Registered</h2>
+                    <h2 className="report-success-title">Report Submitted</h2>
                     <p className="report-success-desc">
-                        Your public report {ticketId && <strong>{ticketId}</strong>} has been logged into the municipal spatial database and forwarded to the appropriate maintenance department.
+                        Ticket {ticketId && <strong>{ticketId}</strong>} has been logged and routed to the municipal maintenance queue.
                     </p>
 
-                    {/* AI Detection Result Banner */}
+                    {/* Detection Result Banner */}
                     <div className="report-success-ai-box">
                         <div>
-                            <div className="report-success-ai-label">Neural Classification</div>
+                            <div className="report-success-ai-label">Detection Result</div>
                             <div className="report-success-ai-issue">
-                                {detectedIssue || "Pavement Distress Detected"}
+                                {detectedIssue || "Roadway Issue Verified"}
                             </div>
                         </div>
                         <span className="report-success-ai-confidence">
-                            <Sparkles size={13} /> High Confidence
+                            <ShieldCheck size={14} /> Verified
                         </span>
                     </div>
 
-                    {/* 3 Step Milestone Forecast */}
+                    {/* 3-Step Workflow Status */}
                     <div className="report-success-steps-grid">
-                        <div className="report-success-step-tile">
-                            <div className="report-step-circle-num">1</div>
+                        <div className="report-success-step-tile" style={{ borderColor: "rgba(16, 185, 129, 0.35)" }}>
+                            <div className="report-step-circle-num" style={{ background: "rgba(16, 185, 129, 0.15)", color: "#10b981" }}>✓</div>
                             <div>
-                                <div className="report-step-tile-title">AI Triage</div>
-                                <div className="report-step-tile-desc">Damage classification & severity scoring complete.</div>
+                                <div className="report-step-tile-title">1. Verified</div>
+                                <div className="report-step-tile-desc">Photo &amp; location logged with severity priority.</div>
                             </div>
                         </div>
                         <div className="report-success-step-tile">
                             <div className="report-step-circle-num">2</div>
                             <div>
-                                <div className="report-step-tile-title">Work Order</div>
-                                <div className="report-step-tile-desc">Dispatched to regional engineering maintenance crew.</div>
+                                <div className="report-step-tile-title">2. Crew Dispatch</div>
+                                <div className="report-step-tile-desc">Assigned to the regional maintenance team.</div>
                             </div>
                         </div>
                         <div className="report-success-step-tile">
                             <div className="report-step-circle-num">3</div>
                             <div>
-                                <div className="report-step-tile-title">Resolution</div>
-                                <div className="report-step-tile-desc">Field repair executed and verified with proof photos.</div>
+                                <div className="report-step-tile-title">3. Resolved</div>
+                                <div className="report-step-tile-desc">Repair completed and marked closed.</div>
                             </div>
                         </div>
                     </div>
@@ -738,7 +739,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                             className="report-success-primary-btn"
                             onClick={() => { setSuccess(false); setView("myreports"); }}
                         >
-                            <ClipboardList size={16} /> Track Resolution Steps
+                            <ClipboardList size={16} /> Track Status
                         </button>
                         <button
                             type="button"
@@ -747,15 +748,6 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                         >
                             <Plus size={16} /> Report Another Issue
                         </button>
-                        {onReturn && (
-                            <button
-                                type="button"
-                                className="report-success-secondary-btn"
-                                onClick={onReturn}
-                            >
-                                Dashboard Home
-                            </button>
-                        )}
                     </div>
                 </div>
             ) : (
@@ -771,12 +763,6 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                             onDragOver={handleDrag}
                             onDrop={handleDrop}
                         >
-                            {/* Sci-Fi Corner Accents */}
-                            <div className="hud-corner hud-corner-tl" />
-                            <div className="hud-corner hud-corner-tr" />
-                            <div className="hud-corner hud-corner-bl" />
-                            <div className="hud-corner hud-corner-br" />
-
                             {webcamActive ? (
                                 <div className="report-webcam-box" onClick={(e) => e.stopPropagation()}>
                                     <video ref={videoRef} autoPlay playsInline muted className="report-webcam-video" />
@@ -833,10 +819,10 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                                         <Upload size={32} />
                                     </div>
                                     <h3 className="report-empty-title">
-                                        {dragActive ? "Release Photo to Attach Evidence" : "Upload or Capture Roadway Evidence"}
+                                        {dragActive ? "Drop Photo to Attach" : "Upload or Capture Road Photo"}
                                     </h3>
                                     <p className="report-empty-desc">
-                                        Drag & drop damage snapshots, or capture directly with your camera. Neural vision automatically determines distress category.
+                                        Drag &amp; drop a photo or use your camera. Road defects are detected automatically.
                                     </p>
                                     <div className="report-actions-row">
                                         <button
@@ -902,19 +888,6 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                                 <span>{errors.file}</span>
                             </div>
                         )}
-
-                        {/* AI Vision Feature Callout */}
-                        <div className="report-ai-assistant-card">
-                            <div className="report-ai-icon-wrap">
-                                <Cpu size={20} />
-                            </div>
-                            <div>
-                                <h4 className="report-ai-card-title">Neural Edge Verification</h4>
-                                <p className="report-ai-card-desc">
-                                    Our multi-class detector evaluates surface fissures, potholes, and physical hazards to assign severity weighting and coordinate municipal work crews.
-                                </p>
-                            </div>
-                        </div>
                     </div>
 
                     {/* RIGHT: INCIDENT DETAILS FORM */}
@@ -923,7 +896,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                         <div className="report-field-group">
                             <div className="report-field-header">
                                 <label className="report-field-label">
-                                    Exact Incident Location <span className="report-required-mark">*</span>
+                                    Location <span className="report-required-mark">*</span>
                                 </label>
                                 <span className="report-field-hint">Street, landmark, or GPS</span>
                             </div>
@@ -961,20 +934,20 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                         <div className="report-field-group">
                             <div className="report-field-header">
                                 <label className="report-field-label">
-                                    Issue Classification <span className="report-required-mark">*</span>
+                                    Category <span className="report-required-mark">*</span>
                                 </label>
-                                <span className="report-field-hint">Select primary anomaly</span>
+                                <span className="report-field-hint">Select issue type</span>
                             </div>
                             <div className="report-categories-grid">
-                                {CATEGORIES.map(cat => (
+                                {CATEGORIES.map(({ id, label, Icon }) => (
                                     <button
                                         type="button"
-                                        key={cat.id}
-                                        className={`report-cat-tile ${selectedCategory === cat.id ? 'selected' : ''}`}
-                                        onClick={() => handleCategoryClick(cat.id)}
+                                        key={id}
+                                        className={`report-cat-tile ${selectedCategory === id ? 'selected' : ''}`}
+                                        onClick={() => handleCategoryClick(id)}
                                     >
-                                        <span className="report-cat-icon">{cat.icon}</span>
-                                        <span>{cat.label}</span>
+                                        <span className="report-cat-icon"><Icon size={18} /></span>
+                                        <span>{label}</span>
                                     </button>
                                 ))}
                             </div>
@@ -998,7 +971,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                         <div className="report-field-group">
                             <div className="report-field-header">
                                 <label className="report-field-label">
-                                    Detailed Observation <span className="report-required-mark">*</span>
+                                    Description <span className="report-required-mark">*</span>
                                 </label>
                                 <span className="report-field-hint">
                                     {description.trim().length >= 10 ? (
@@ -1033,7 +1006,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                                         ) : (
                                             <>
                                                 <Mic size={15} />
-                                                <span>🎙️ Voice Dictation</span>
+                                                <span>Voice Dictation</span>
                                             </>
                                         )}
                                     </button>
@@ -1085,7 +1058,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                             </div>
 
                             <textarea
-                                placeholder="Describe condition, traffic impact, and surrounding landmarks... or click '🎙️ Voice Dictation' to speak."
+                                placeholder="Describe the issue, traffic impact, or nearby landmarks..."
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
                                 className={`report-textarea ${errors.description ? 'input-error' : ''}`}
@@ -1107,12 +1080,12 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                             {loading ? (
                                 <>
                                     <Loader size={18} className="animate-spin" />
-                                    <span>Processing & Registering Incident...</span>
+                                    <span>Submitting Report...</span>
                                 </>
                             ) : (
                                 <>
                                     <Send size={18} />
-                                    <span>Submit Incident Report</span>
+                                    <span>Submit Report</span>
                                 </>
                             )}
                         </button>
