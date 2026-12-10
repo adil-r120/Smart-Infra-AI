@@ -400,41 +400,6 @@ function AiScanner({
 
     return (
         <section className="aiscanner-root" ref={containerRef}>
-            {/* ── Header Cockpit Bar ── */}
-            <div className="aiscanner-header-bar">
-                <div className="aiscanner-header-left">
-                    <div className={`aiscanner-header-badge ${result ? "active" : ""}`}>
-                        <Layers size={22} />
-                    </div>
-                    <div>
-                        <h2 className="aiscanner-title">
-                            Neural Damage &amp; Infrastructure Scanner
-                            <span className="aiscanner-status-pill">
-                                <span className="aiscanner-pulse-orb" />
-                                {result ? "ANALYSIS COMPLETE" : loading ? "INFERENCE RUNNING" : "READY TO UPLOAD"}
-                            </span>
-                        </h2>
-                        <p className="aiscanner-subtitle">
-                            Automated computer vision inference for pavement cracks, potholes, roadway hazards &amp; traffic density
-                        </p>
-                    </div>
-                </div>
-
-                <div className="aiscanner-header-actions">
-                    <div className="aiscanner-engine-chip">
-                        <ShieldAlert size={14} className="text-primary" />
-                        <span>{result?.multi_model_active ? "TRIPLE-MODEL PIPELINE" : "Upload Issue Images"}</span>
-                    </div>
-
-                    {result && (
-                        <button className="aiscanner-action-btn" onClick={resetScanner} title="Start New Scan">
-                            <RefreshCcw size={14} />
-                            <span>New Scan</span>
-                        </button>
-                    )}
-                </div>
-            </div>
-
             {/* ── DROPZONE / UPLOAD STATE ── */}
             {!result && !loading && (
                 <div className="aiscanner-drop-card animate-in">
@@ -531,33 +496,6 @@ function AiScanner({
                         </div>
                     )}
 
-                    {/* Quick Test Samples Shelf */}
-                    {onSelectSample && (
-                        <div className="aiscanner-samples-section">
-                            <span className="aiscanner-samples-label">
-                                <Zap size={13} className="text-primary" /> Instant Test Preset Images
-                            </span>
-                            <div className="aiscanner-samples-grid">
-                                {SAMPLE_ROADWAYS.map(sample => (
-                                    <div 
-                                        key={sample.id}
-                                        className="aiscanner-sample-card"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            onSelectSample(sample.url);
-                                        }}
-                                        title={`Analyze ${sample.title}`}
-                                    >
-                                        <div className="aiscanner-sample-icon">{sample.icon}</div>
-                                        <div>
-                                            <p className="aiscanner-sample-name">{sample.title}</p>
-                                            <p className="aiscanner-sample-meta">{sample.meta}</p>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    )}
                 </div>
             )}
 
@@ -586,19 +524,6 @@ function AiScanner({
                                 <div className="livefeed-reticle-ring" />
                                 <div className="livefeed-reticle-cross-h" />
                                 <div className="livefeed-reticle-cross-v" />
-                            </div>
-
-                            {/* Scanning HUD Status Banner */}
-                            <div className="aiscanner-scanning-hud-banner">
-                                <div className="aiscanner-scanning-hud-title">
-                                    <Sparkles size={16} className="text-primary animate-pulse" />
-                                    <span>{scannerStatus || "RUNNING NEURAL EDGE INFERENCE..."}</span>
-                                </div>
-                                <div className="aiscanner-pipeline-pills" style={{ marginTop: 6 }}>
-                                    <span className="aiscanner-pipeline-pill active">✓ Preprocessing</span>
-                                    <span className="aiscanner-pipeline-pill active">● Damage Detection</span>
-                                    <span className="aiscanner-pipeline-pill">○ Spatial Telemetry</span>
-                                </div>
                             </div>
                         </div>
                     ) : (

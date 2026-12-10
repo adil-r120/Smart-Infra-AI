@@ -600,7 +600,7 @@
     background: rgba(14, 15, 17, 0.85);
     backdrop-filter: blur(10px);
     border: 1px solid rgba(255, 255, 255, 0.18);
-    color: white;
+    color: #ffffff !important;
     padding: 6px 14px;
     border-radius: 9px;
     cursor: pointer;
@@ -613,16 +613,36 @@
     transition: all 0.2s ease;
 }
 
+.aiscanner-hud-btn span,
+.light-theme .aiscanner-hud-btn,
+.light-theme .aiscanner-hud-btn span {
+    color: #ffffff !important;
+}
+
 .aiscanner-hud-btn:hover {
     background: var(--primary);
     border-color: var(--primary);
+    color: #0f172a !important;
     box-shadow: 0 0 16px var(--primary-glow);
     transform: translateY(-1px);
+}
+
+.aiscanner-hud-btn:hover span,
+.light-theme .aiscanner-hud-btn:hover,
+.light-theme .aiscanner-hud-btn:hover span {
+    color: #0f172a !important;
 }
 
 .aiscanner-hud-btn.active {
     background: var(--primary);
     border-color: var(--primary);
+    color: #0f172a !important;
+}
+
+.aiscanner-hud-btn.active span,
+.light-theme .aiscanner-hud-btn.active,
+.light-theme .aiscanner-hud-btn.active span {
+    color: #0f172a !important;
 }
 
 /* Right: Telemetry Intelligence Panel */
@@ -841,23 +861,26 @@
 /* Action Controls */
 .aiscanner-actions-row {
     display: flex;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 10px;
     margin-top: auto;
+    margin-bottom: 56px;
 }
 
 .aiscanner-btn-primary {
-    flex: 1;
+    flex: 1 1 auto;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 12px 20px;
+    padding: 11px 18px;
     border-radius: 12px;
     background: linear-gradient(135deg, var(--primary), #ea580c);
     color: white;
     border: none;
     font-size: 0.8125rem;
     font-weight: 800;
+    white-space: nowrap;
     cursor: pointer;
     box-shadow: 0 4px 16px var(--primary-glow);
     transition: all 0.2s ease;
@@ -873,13 +896,14 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 12px 18px;
+    padding: 11px 18px;
     border-radius: 12px;
     background: var(--bg-surface);
     border: 1.5px solid var(--border);
     color: var(--text-main);
     font-size: 0.8125rem;
     font-weight: 700;
+    white-space: nowrap;
     cursor: pointer;
     transition: all 0.2s ease;
 }
@@ -938,13 +962,14 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 12px 22px;
+    padding: 11px 20px;
     border-radius: 12px;
     background: linear-gradient(135deg, #ef4444, #dc2626);
     color: white;
     border: none;
     font-size: 0.8125rem;
     font-weight: 800;
+    white-space: nowrap;
     cursor: pointer;
     box-shadow: 0 4px 16px rgba(239, 68, 68, 0.35);
     transition: all 0.2s ease;
@@ -1339,6 +1364,26 @@
     max-height: calc(90vh - 56px);
     object-fit: contain;
     background: #090d16;
+}
+
+@media (max-width: 640px) {
+    .aiscanner-header-bar {
+        padding: 14px 16px;
+    }
+
+    .aiscanner-title {
+        font-size: 1.15rem;
+    }
+
+    .aiscanner-actions-row {
+        flex-direction: column;
+    }
+
+    .aiscanner-btn-primary,
+    .aiscanner-btn-secondary,
+    .aiscanner-btn-report-admin {
+        width: 100%;
+    }
 }
 
 

@@ -141,11 +141,11 @@
 
 .light-theme {
 
-    & :is(h1, h2, h3, h4, h5, h6):not(.editorial-home-container, .editorial-home-container *, .editorial-home-page, .editorial-home-page *, .how-it-works-backdrop, .how-it-works-backdrop *, .lp-root, .lp-root *, .webcam-hud-overlay-pro, .webcam-hud-overlay-pro *, .premium-standby-overlay, .premium-standby-overlay *) {
+    & :is(h1, h2, h3, h4, h5, h6):not(.editorial-home-container, .editorial-home-container *, .editorial-home-page, .editorial-home-page *, .how-it-works-backdrop, .how-it-works-backdrop *, .lp-root, .lp-root *, .webcam-hud-overlay-pro, .webcam-hud-overlay-pro *, .premium-standby-overlay, .premium-standby-overlay *, .aiscanner-viewport-hud, .aiscanner-viewport-hud *) {
         color: #020617 !important;
     }
 
-    & :is(p, span, label, div, a, button):not(.editorial-home-container, .editorial-home-container *, .editorial-home-page, .editorial-home-page *, .how-it-works-backdrop, .how-it-works-backdrop *, .lp-root, .lp-root *, .webcam-hud-overlay-pro, .webcam-hud-overlay-pro *, .premium-standby-overlay, .premium-standby-overlay *) {
+    & :is(p, span, label, div, a, button):not(.editorial-home-container, .editorial-home-container *, .editorial-home-page, .editorial-home-page *, .how-it-works-backdrop, .how-it-works-backdrop *, .lp-root, .lp-root *, .webcam-hud-overlay-pro, .webcam-hud-overlay-pro *, .premium-standby-overlay, .premium-standby-overlay *, .aiscanner-viewport-hud, .aiscanner-viewport-hud *, .aiscanner-btn-primary, .aiscanner-btn-primary *, .aiscanner-btn-report-admin, .aiscanner-btn-report-admin *) {
         color: #1e293b !important;
     }
 

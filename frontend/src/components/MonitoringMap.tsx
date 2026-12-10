@@ -288,11 +288,13 @@ function GoogleHeatLayer({ points }: { points: HeatPoint[] }) {
 function GoogleClusterLayer({
     items,
     selectedId,
-    onSelect
+    onSelect,
+    readOnly = false
 }: {
     items: DBEntry[];
     selectedId: number | null;
     onSelect: (item: DBEntry, coords: [number, number]) => void;
+    readOnly?: boolean;
 }) {
     const map = useMap();
     const groupRef = useRef<any>(null);
@@ -377,9 +379,9 @@ function GoogleClusterLayer({
                         </div>
 
                         <div class="gmap-iw-actions">
-                            <button class="gmap-iw-btn primary" onclick="window.location.hash='#work-orders'; window.dispatchEvent(new CustomEvent('map-action', {detail: {type: 'work-order', id: ${d.id}}}));">
+                            ${!readOnly ? `<button class="gmap-iw-btn primary" onclick="window.location.hash='#work-orders'; window.dispatchEvent(new CustomEvent('map-action', {detail: {type: 'work-order', id: ${d.id}}}));">
                                 Dispatch Repair
-                            </button>
+                            </button>` : ""}
                             <a class="gmap-iw-btn secondary" href="https://www.google.com/maps/dir/?api=1&destination=${scatterLat},${scatterLng}" target="_blank" rel="noreferrer">
                                 Directions
                             </a>
@@ -393,7 +395,7 @@ function GoogleClusterLayer({
 
             group.addLayer(marker);
         });
-    }, [items, selectedId, onSelect]);
+    }, [items, selectedId, onSelect, readOnly]);
 
     return null;
 }
@@ -412,7 +414,7 @@ const LS = {
 };
 
 // ── Main Split View Component ─────────────────────────────────────────────────
-export default function MonitoringMap() {
+export default function MonitoringMap({ readOnly = false }: { readOnly?: boolean }) {
     const [detections, setDetections] = useState<DBEntry[]>([]);
     const [heatPoints, setHeatPoints] = useState<HeatPoint[]>([]);
     const [userLoc, setUserLoc] = useState<UserLocation | null>(null);
@@ -928,6 +930,7 @@ export default function MonitoringMap() {
                             items={filteredDetections}
                             selectedId={selectedHazardId}
                             onSelect={handleMarkerSelect}
+                            readOnly={readOnly}
                         />
 
                         {showTrail && patrolTrail.length > 1 && (
@@ -1145,18 +1148,20 @@ export default function MonitoringMap() {
 
                                     {/* Action Buttons */}
                                     <div className="split-card-actions">
-                                        <button
-                                            type="button"
-                                            className="split-btn primary"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                handleDispatchWorkOrder(d.id);
-                                            }}
-                                            title="Assign maintenance crew"
-                                        >
-                                            <Wrench size={13} />
-                                            <span>Dispatch Repair</span>
-                                        </button>
+                                        {!readOnly && (
+                                            <button
+                                                type="button"
+                                                className="split-btn primary"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleDispatchWorkOrder(d.id);
+                                                }}
+                                                title="Assign maintenance crew"
+                                            >
+                                                <Wrench size={13} />
+                                                <span>Dispatch Repair</span>
+                                            </button>
+                                        )}
 
                                         <button
                                             type="button"

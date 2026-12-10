@@ -4,7 +4,7 @@ import {
     Camera, MapPin, Send, CheckCircle, Navigation, Info, Upload, 
     X, AlertCircle, Loader, Calendar, Video, Download, ClipboardList, 
     Plus, Activity, Sparkles, ShieldCheck, Cpu, ArrowRight, CheckCheck,
-    FileText, Clock, Wrench, RefreshCw, Layers, Mic, MicOff, Languages, Radio
+    FileText, Clock, Wrench, RefreshCw, Layers, Mic, MicOff, Languages, Radio, Scan
 } from "lucide-react";
 import { API_BASE } from "../api/config";
 import { useAuth } from "../context/AuthContext";
@@ -47,12 +47,15 @@ const CATEGORY_FORECAST: Record<string, { priority: string; class: string; text:
 
 interface ReportIssueProps {
     onReturn?: () => void;
-    initialView?: "form" | "myreports";
+    initialView?: "scan" | "form" | "myreports";
+    renderScanner?: () => React.ReactNode;
 }
 
-const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form" }) => {
+const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "scan", renderScanner }) => {
     const { token } = useAuth();
-    const [view, setView] = useState<"form" | "myreports">(initialView);
+    const [view, setView] = useState<"scan" | "form" | "myreports">(
+        initialView === "scan" && !renderScanner ? "form" : initialView
+    );
 
     useEffect(() => {
         if (initialView) {
@@ -534,11 +537,17 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                         </span>
                     </div>
                     <h2 className="report-header-title">
-                        {view === "form" ? "Report Infrastructure Issue" : "Incident Lifecycle & Tracking"}
+                        {view === "scan"
+                            ? "Upload & Inspect Roadway"
+                            : view === "form"
+                            ? "Report Infrastructure Issue"
+                            : "Incident Lifecycle & Tracking"}
                     </h2>
                     <p className="report-header-subtitle">
-                        {view === "form"
-                            ? "Submit roadway hazards, damaged utilities, or surface defects for automated neural inspection and rapid work crew dispatch."
+                        {view === "scan"
+                            ? "Upload a photo to run AI defect detection, inspect bounding boxes, or forward issues to city dispatch."
+                            : view === "form"
+                            ? "Submit roadway hazards, damaged utilities, or surface defects for automated inspection and work crew dispatch."
                             : "Monitor verified milestones, field crew work orders, and resolution confirmation across all reported issues."}
                     </p>
                 </div>
@@ -546,6 +555,16 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                 <div className="report-header-actions">
                     {/* View Segmented Switcher */}
                     <div className="report-toggle-group">
+                        {renderScanner && (
+                            <button
+                                type="button"
+                                className={`report-toggle-btn ${view === 'scan' ? 'active' : ''}`}
+                                onClick={() => setView('scan')}
+                            >
+                                <Scan size={15} />
+                                <span>AI Scan</span>
+                            </button>
+                        )}
                         <button
                             type="button"
                             className={`report-toggle-btn ${view === 'form' ? 'active' : ''}`}
@@ -560,7 +579,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                             onClick={() => setView('myreports')}
                         >
                             <ClipboardList size={15} />
-                            <span>Reports & Tracker</span>
+                            <span>Track Reports</span>
                         </button>
                     </div>
 
@@ -576,8 +595,12 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
                 </div>
             </div>
 
-            {/* ── VIEW SWITCHING: FORM VS TRACKER ── */}
-            {view === "myreports" ? (
+            {/* ── VIEW SWITCHING: AI SCAN VS FORM VS TRACKER ── */}
+            {view === "scan" && renderScanner ? (
+                <div className="animate-in">
+                    {renderScanner()}
+                </div>
+            ) : view === "myreports" ? (
                 <div className="animate-in">
                     <MyReports onReportNew={() => setView("form")} />
                 </div>

@@ -30,14 +30,13 @@ const Sidebar: React.FC<SidebarProps> = ({
             { id: "Admin", label: "Admin Console", Icon: ShieldAlert },
             { id: "History", label: "Detection Log", Icon: Calendar },
             { id: "Map", label: "Map", Icon: MapIcon },
+            { id: "Configuration", label: "Settings", Icon: Settings },
         ] : []),
         ...(!user?.is_admin ? [
             { id: "Webcam", label: "Live Feed", Icon: Camera },
-            { id: "Scanner", label: "Upload Issues", Icon: Scan },
-            { id: "Report", label: "Report & Track", Icon: FileText },
+            { id: "Report", label: "Upload & Report", Icon: FileText },
             { id: "Emergency", label: "Road Emergency", Icon: LifeBuoy },
         ] : []),
-        { id: "Configuration", label: "Settings", Icon: Settings },
     ];
     const menuItems = allMenuItems;
 

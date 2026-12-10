@@ -24,7 +24,7 @@ import { API_BASE } from "../api/config";
 import "./Dashboard.css";
 
 const CLASS_BOX_COLORS = new Map<string, string>([
-    ["pothole", "#c72c07ff"],
+    ["pothole", "#dc2626"],
     ["car", "#38bdf8"],
     ["truck", "#f59e0b"],
     ["bus", "#f97316"],
@@ -1299,9 +1299,7 @@ const Dashboard: React.FC = () => {
                         )}
 
                         {activeTab === "Scanner" && !user?.is_admin && (
-                            <div className="animate-in dashboard-home" style={{ padding: '24px' }}>
-                                {renderScannerComponent()}
-                            </div>
+                            <ReportIssue initialView="scan" renderScanner={renderScannerComponent} onReturn={() => setActiveTab("Report")} />
                         )}
 
                         {activeTab === "Map" && user?.is_admin && (
@@ -1318,10 +1316,14 @@ const Dashboard: React.FC = () => {
                         )}
                         {activeTab === "History" && <DetectionLog />}
                         {activeTab === "Admin" && <AdminConsole />}
-                        {activeTab === "Report" && !user?.is_admin && <ReportIssue onReturn={() => setActiveTab("Report")} />}
-                        {activeTab === "MyReports" && !user?.is_admin && <ReportIssue initialView="myreports" onReturn={() => setActiveTab("Report")} />}
+                        {activeTab === "Report" && !user?.is_admin && (
+                            <ReportIssue initialView="scan" renderScanner={renderScannerComponent} onReturn={() => setActiveTab("Report")} />
+                        )}
+                        {activeTab === "MyReports" && !user?.is_admin && (
+                            <ReportIssue initialView="myreports" renderScanner={renderScannerComponent} onReturn={() => setActiveTab("Report")} />
+                        )}
                         {activeTab === "Emergency" && !user?.is_admin && <RoadEmergency onNavigateToReport={() => setActiveTab("Report")} />}
-                        {activeTab === "Configuration" && (
+                        {activeTab === "Configuration" && user?.is_admin && (
                             <AiConfig
                                 theme={theme}
                                 toggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -1439,7 +1441,7 @@ const Dashboard: React.FC = () => {
                                                     className={`livefeed-rate-btn ${pollInterval === ms ? 'active' : ''}`}
                                                     onClick={() => setPollInterval(ms)}
                                                 >
-                                                    {ms === 1000 ? "1.0s (FAST)" : ms === 2000 ? "2.0s (NORMAL)" : "5.0s (ECO)"}
+                                                    {ms === 1000 ? "1s" : ms === 2000 ? "2s" : "5s"}
                                                 </button>
                                             ))}
                                         </div>
@@ -1481,13 +1483,6 @@ const Dashboard: React.FC = () => {
                                             <div className="livefeed-stat-body">
                                                 <span className="livefeed-stat-val">{sessionStats.people}</span>
                                                 <span className="livefeed-stat-lbl">{t("dashboard.stats.people", "People")}</span>
-                                            </div>
-                                        </div>
-                                        <div className="livefeed-stat-chip chip-total">
-                                            <div className="livefeed-stat-icon-wrap"><Crosshair size={15} /></div>
-                                            <div className="livefeed-stat-body">
-                                                <span className="livefeed-stat-val">{detectionHistory.length}</span>
-                                                <span className="livefeed-stat-lbl">Detections</span>
                                             </div>
                                         </div>
                                     </div>

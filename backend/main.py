@@ -596,6 +596,90 @@ def get_map_data(db: Session = Depends(get_db), current_user: User = Depends(
     } for r in rows]
 
 
+def _deduplicate_overlapping_boxes(
+    detections: list[dict[str, Any]],
+    ios_threshold: float = 0.45,
+    iou_threshold: float = 0.40,
+) -> list[dict[str, Any]]:
+    """
+    Merge/suppress nested and heavily overlapping bounding boxes of the same class,
+    keeping the highest-confidence box in each cluster.
+    """
+    if len(detections) <= 1:
+        return detections
+
+    sorted_dets = sorted(detections, key=lambda d: d.get("confidence", 0.0), reverse=True)
+    kept: list[dict[str, Any]] = []
+
+    for det in sorted_dets:
+        x1, y1, x2, y2 = det["bbox"]
+        area = max(1, (x2 - x1) * (y2 - y1))
+        duplicate = False
+
+        for k in kept:
+            if k.get("class") != det.get("class"):
+                continue
+            kx1, ky1, kx2, ky2 = k["bbox"]
+            k_area = max(1, (kx2 - kx1) * (ky2 - ky1))
+
+            ix1 = max(x1, kx1)
+            iy1 = max(y1, ky1)
+            ix2 = min(x2, kx2)
+            iy2 = min(y2, ky2)
+            if ix2 > ix1 and iy2 > iy1:
+                inter = (ix2 - ix1) * (iy2 - iy1)
+                ios = inter / min(area, k_area)
+                iou = inter / max(1, area + k_area - inter)
+                if ios >= ios_threshold or iou >= iou_threshold:
+                    duplicate = True
+                    break
+
+        if not duplicate:
+            kept.append(det)
+
+    return kept
+
+
+def _filter_pothole_false_positives(
+    potholes: list[dict[str, Any]],
+    objects: list[dict[str, Any]],
+    overlap_threshold: float = 0.35,
+    img_shape: Optional[tuple[int, ...]] = None,
+    max_frame_ratio: float = 0.55,
+) -> list[dict[str, Any]]:
+    """
+    Discard pothole boxes that overlap significantly with detected people or vehicles
+    or cover an implausibly large fraction of the frame (e.g., close-up indoor textures).
+    """
+    if not potholes:
+        return potholes
+
+    img_area = (img_shape[0] * img_shape[1]) if img_shape and len(img_shape) >= 2 else 0
+    blocking_classes = {"person", "car", "truck", "bus", "motorcycle", "bicycle"}
+    blocking_boxes = [o["bbox"] for o in objects if o.get("class") in blocking_classes]
+
+    filtered: list[dict[str, Any]] = []
+    for p in potholes:
+        px1, py1, px2, py2 = p["bbox"]
+        p_area = max(1, (px2 - px1) * (py2 - py1))
+        if img_area > 0 and (p_area / img_area) > max_frame_ratio:
+            continue
+        overlaps_object = False
+        for ox1, oy1, ox2, oy2 in blocking_boxes:
+            ix1 = max(px1, ox1)
+            iy1 = max(py1, oy1)
+            ix2 = min(px2, ox2)
+            iy2 = min(py2, oy2)
+            if ix2 > ix1 and iy2 > iy1:
+                inter_area = (ix2 - ix1) * (iy2 - iy1)
+                if inter_area / p_area >= overlap_threshold:
+                    overlaps_object = True
+                    break
+        if not overlaps_object:
+            filtered.append(p)
+    return filtered
+
+
 @app.post("/detect")
 async def detect_anomalies(
     file: UploadFile = File(...),
@@ -622,7 +706,8 @@ async def detect_anomalies(
     print(f"[DETECTION] Image shape: {img.shape}, GPS: ({latitude}, {longitude})")
 
     yolo_conf = float(os.getenv("DETECTION_THRESHOLD", "0.25"))
-    print(f"[DETECTION] Using confidence threshold: {yolo_conf}")
+    pothole_conf = max(yolo_conf, float(os.getenv("POTHOLE_THRESHOLD", "0.25")))
+    print(f"[DETECTION] Using confidence thresholds: general={yolo_conf}, pothole={pothole_conf}")
 
     model_pothole, model_general, model_multi = get_yolo_models()
 
@@ -630,7 +715,7 @@ async def detect_anomalies(
     potholes = []
     if model_pothole is not None:
         print("[DETECTION] Running pothole model...")
-        res_pothole = await run_in_threadpool(model_pothole.predict, img, conf=yolo_conf, verbose=False)
+        res_pothole = await run_in_threadpool(model_pothole.predict, img, conf=pothole_conf, iou=0.45, verbose=False)
         for r in res_pothole:
             if r.boxes is None:
                 continue
@@ -645,7 +730,7 @@ async def detect_anomalies(
     objects = []
     if model_general is not None:
         print("[DETECTION] Running general object model...")
-        res_general = await run_in_threadpool(model_general.predict, img, conf=yolo_conf, verbose=False)
+        res_general = await run_in_threadpool(model_general.predict, img, conf=yolo_conf, iou=0.45, verbose=False)
         for r in res_general:
             if r.boxes is None:
                 continue
@@ -660,6 +745,14 @@ async def detect_anomalies(
                     objects.append(
                         {"bbox": box, "class": cls_name, "confidence": conf})
         print(f"[DETECTION] General model found {len(objects)} relevant objects")
+
+    # Suppress false-positive potholes overlapping people/vehicles (e.g. face/hair/clothing)
+    before_count = len(potholes)
+    potholes = _filter_pothole_false_positives(potholes, objects, img_shape=img.shape)
+    potholes = _deduplicate_overlapping_boxes(potholes)
+    objects = _deduplicate_overlapping_boxes(objects)
+    if len(potholes) != before_count:
+        print(f"[DETECTION] Filtered {before_count - len(potholes)} false-positive/overlapping pothole(s)")
 
     # ── Model C: Multi-Class Infrastructure Model (best_multi.pt) ──────────
     # Detects: pothole(0), garbage(1), leakage(2)
