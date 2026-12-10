@@ -17,7 +17,7 @@ import MyReports from "../components/MyReports";
 import UrbanAdvisorChat from "../components/UrbanAdvisorChat";
 import RoadEmergency from "../components/RoadEmergency";
 import { Detection, DetectionResult, DBEntry, Stats } from "../types";
-import { AlertTriangle, X, Activity, Camera, Database, Sun, Moon, RefreshCw, ShieldAlert, Scan, Download, Eye, Crosshair, Radio, Zap, Maximize, Minimize, Trash2, WifiOff, Shield, Bell, Video, Play, Pause, Layers, Menu, Check, Upload, Settings, User as UserIcon, PanelLeftClose, PanelLeftOpen, ChevronUp, LogOut, LifeBuoy, Clock } from "lucide-react";
+import { AlertTriangle, X, Activity, Camera, Database, Sun, Moon, RefreshCw, ShieldAlert, Scan, Download, Eye, Crosshair, Radio, Zap, Maximize, Minimize, Trash2, WifiOff, Shield, Bell, Video, Play, Pause, Layers, Menu, Check, Upload, Settings, User as UserIcon, PanelLeftClose, PanelLeftOpen, ChevronUp, LogOut, LifeBuoy, Clock, Car, Users } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import Logo from "../components/Logo";
 import { API_BASE } from "../api/config";
@@ -186,6 +186,9 @@ const Dashboard: React.FC = () => {
     const ipCamImgRef = useRef<HTMLImageElement>(null);
     const webcamStreamRef = useRef<MediaStream | null>(null);
     const webcamCanvasRef = useRef<HTMLCanvasElement>(null);
+    const isDetectingRef = useRef(false);
+    const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
+    const lastCaptureSizeRef = useRef<{ w: number; h: number }>({ w: 640, h: 360 });
 
     const getAuthConfig = () => {
         const token = localStorage.getItem("si_token");
@@ -641,6 +644,7 @@ const Dashboard: React.FC = () => {
         }
         ipCamActiveRef.current = false;
         setIpCamActive(false);
+        isDetectingRef.current = false;
         if (webcamTimerRef.current) clearInterval(webcamTimerRef.current);
         webcamSecondsRef.current = 0;
         setWebcamTime("00:00");
@@ -726,7 +730,7 @@ const Dashboard: React.FC = () => {
     };
 
     const captureAndDetect = async () => {
-        if (scanPausedRef.current) return;
+        if (scanPausedRef.current || isDetectingRef.current) return;
         // Use ref so this closure always reads the real-time value, not a stale snapshot
         const isIpCam = ipCamActiveRef.current;
         const targetElement = isIpCam ? ipCamImgRef.current : videoRef.current;
@@ -739,21 +743,42 @@ const Dashboard: React.FC = () => {
             if (vid.readyState < 2 || vid.videoWidth === 0 || vid.videoHeight === 0) return;
         }
         try {
-            const canvas = document.createElement("canvas");
-            canvas.width = isIpCam ? (targetElement as HTMLImageElement).naturalWidth || 1280 : (targetElement as HTMLVideoElement).videoWidth || 1280;
-            canvas.height = isIpCam ? (targetElement as HTMLImageElement).naturalHeight || 720 : (targetElement as HTMLVideoElement).videoHeight || 720;
-            if (canvas.width === 0 || canvas.height === 0) return; // nothing to capture yet
+            const srcW = isIpCam ? (targetElement as HTMLImageElement).naturalWidth || 1280 : (targetElement as HTMLVideoElement).videoWidth || 1280;
+            const srcH = isIpCam ? (targetElement as HTMLImageElement).naturalHeight || 720 : (targetElement as HTMLVideoElement).videoHeight || 720;
+            if (srcW === 0 || srcH === 0) return; // nothing to capture yet
+
+            // Downscale to max 640px before JPEG encoding & upload (matches YOLO input size, cuts lag 4-9x)
+            const MAX_DIM = 640;
+            const scale = Math.min(1, MAX_DIM / Math.max(srcW, srcH));
+            const capW = Math.max(1, Math.round(srcW * scale));
+            const capH = Math.max(1, Math.round(srcH * scale));
+
+            if (!captureCanvasRef.current) {
+                captureCanvasRef.current = document.createElement("canvas");
+            }
+            const canvas = captureCanvasRef.current;
+            if (canvas.width !== capW) canvas.width = capW;
+            if (canvas.height !== capH) canvas.height = capH;
+
             const ctx = canvas.getContext("2d");
             if (!ctx) return;
-            ctx.drawImage(targetElement, 0, 0);
+            ctx.drawImage(targetElement, 0, 0, capW, capH);
+
+            isDetectingRef.current = true;
+            lastCaptureSizeRef.current = { w: capW, h: capH };
+
             canvas.toBlob(async (blob) => {
-                if (!blob) return;
+                if (!blob) {
+                    isDetectingRef.current = false;
+                    return;
+                }
                 const formData = new FormData();
                 formData.append("file", blob, "frame.jpg");
                 try {
                     const t0 = performance.now();
                     const response = await axios.post(`${API_BASE}/detect`, formData, getAuthConfig());
                     setInferenceMs(Math.round(performance.now() - t0));
+                    setFrameCount(prev => prev + 1);
                     const minC = liveMinConfRef.current;
                     const filteredPotholes = (response.data.potholes ?? []).filter((d: Detection) => d.confidence >= minC);
                     const filteredObjects = (response.data.objects ?? []).filter((d: Detection) => d.confidence >= minC);
@@ -797,9 +822,14 @@ const Dashboard: React.FC = () => {
                             };
                         });
                     }
-                } catch (err) { console.error(err); }
-            }, "image/jpeg", 0.7);
+                } catch (err) {
+                    console.error(err);
+                } finally {
+                    isDetectingRef.current = false;
+                }
+            }, "image/jpeg", 0.65);
         } catch (err) {
+            isDetectingRef.current = false;
             console.error(err);
             if (!webcamError) setWebcamError("AI capture failed. If using an IP Camera, it may be blocking local AI polling due to strict cross-origin (CORS) rules.");
         }
@@ -813,7 +843,6 @@ const Dashboard: React.FC = () => {
             startWebcamTimer();
             interval = setInterval(() => {
                 captureAndDetect();
-                setFrameCount(prev => prev + 1);
             }, pollInterval);
         } else {
             stopWebcam();
@@ -837,10 +866,17 @@ const Dashboard: React.FC = () => {
         canvas.height = ipCamActive ? (targetElement as HTMLImageElement).naturalHeight || 720 : (targetElement as HTMLVideoElement).videoHeight || 720;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+        const scaleX = canvas.width / (lastCaptureSizeRef.current.w || canvas.width);
+        const scaleY = canvas.height / (lastCaptureSizeRef.current.h || canvas.height);
+
         const allDets: Detection[] = [...(webcamResult.potholes ?? []), ...(webcamResult.objects ?? [])]
             .filter((d: Detection) => d.confidence >= liveMinConf);
         allDets.forEach((det: Detection) => {
-            const [rawX1, y1, rawX2, y2] = det.bbox;
+            const [bx1, by1, bx2, by2] = det.bbox;
+            const rawX1 = bx1 * scaleX;
+            const y1 = by1 * scaleY;
+            const rawX2 = bx2 * scaleX;
+            const y2 = by2 * scaleY;
             const x1 = liveMirror ? canvas.width - rawX2 : rawX1;
             const x2 = liveMirror ? canvas.width - rawX1 : rawX2;
             const rw = x2 - x1;
@@ -1013,40 +1049,9 @@ const Dashboard: React.FC = () => {
                     <Logo size="medium" showText={true} />
                 </div>
 
-                {/* Center Active Context & Live System Status */}
-                <div className="header-center-context">
-                    <div className="header-tab-indicator">
-                        <span className="header-live-dot" />
-                        <span>
-                            {activeTab === "Webcam" ? "LIVE FEED"
-                                : activeTab === "Scanner" ? "UPLOAD ISSUES"
-                                : activeTab === "Report" || activeTab === "MyReports" ? "REPORT & TRACK"
-                                : activeTab === "Emergency" ? "ROAD EMERGENCY"
-                                : activeTab === "Configuration" ? "SETTINGS"
-                                : activeTab === "History" ? "DETECTION LOG"
-                                : activeTab === "Admin" ? "ADMIN CONSOLE"
-                                : activeTab === "Map" ? "GIS MAP"
-                                : "COMMAND CENTER"}
-                        </span>
-                    </div>
-                    <div className="header-clock-pill" title="Local System Time">
-                        <Clock size={12} />
-                        <span>{headerClock}</span>
-                    </div>
-                </div>
-
                 <div className="header-right-group">
                     {!user?.is_admin && (
                         <>
-                            <button
-                                className={`header-sos-pill ${activeTab === 'Emergency' ? 'active' : ''}`}
-                                onClick={() => setActiveTab('Emergency')}
-                                title="Road Emergency & Helplines"
-                                type="button"
-                            >
-                                <LifeBuoy size={14} />
-                                <span>SOS</span>
-                            </button>
                             <button
                                 className={`theme-toggle-compact ${activeTab === 'Webcam' ? 'active' : ''}`}
                                 onClick={() => { setActiveTab('Webcam'); setWebcamPlaying(true); setWebcamError(null); }}
@@ -1175,95 +1180,6 @@ const Dashboard: React.FC = () => {
                         )}
                     </div>
 
-                    {/* Improved Profile Icon with Quick Dropdown */}
-                    <div style={{ position: 'relative' }}>
-                        <button
-                            className={`theme-toggle-compact profile-icon-btn ${showProfileMenu ? 'active' : ''}`}
-                            onClick={() => setShowProfileMenu(prev => !prev)}
-                            title={`Account: ${customName || user?.name || user?.email || "User"}`}
-                            aria-label="User Account Menu"
-                            aria-expanded={showProfileMenu}
-                        >
-                            <div className="profile-icon-inner">
-                                {userAvatar && userAvatar.startsWith("data:image") ? (
-                                    <img src={userAvatar} alt="Profile" className="header-avatar-compact-img" />
-                                ) : userAvatar ? (
-                                    <span className="header-avatar-compact-preset">{userAvatar}</span>
-                                ) : (
-                                    <UserIcon size={18} className="profile-icon-svg" />
-                                )}
-                                <span className="profile-icon-status-dot" title="Authenticated Live Session" />
-                            </div>
-                        </button>
-
-                        {showProfileMenu && (
-                            <div className="profile-menu-dropdown glass-card animate-in">
-                                {/* Header / Identity Card */}
-                                <div className="profile-menu-header">
-                                    <div className="profile-menu-avatar-wrap">
-                                        {userAvatar && userAvatar.startsWith("data:image") ? (
-                                            <img src={userAvatar} alt="Avatar" className="profile-menu-avatar-img" />
-                                        ) : userAvatar ? (
-                                            <span className="profile-menu-avatar-preset">{userAvatar}</span>
-                                        ) : (
-                                            <div className="profile-menu-avatar-fallback">
-                                                <UserIcon size={20} />
-                                            </div>
-                                        )}
-                                        <span className="profile-menu-status-orb" />
-                                    </div>
-                                    <div className="profile-menu-identity">
-                                        <div className="profile-menu-name">
-                                            {customName || user?.name || user?.email?.split('@')[0] || "User"}
-                                        </div>
-                                        <div className="profile-menu-email">{user?.email || "user@smart-infra.local"}</div>
-                                        <div className="profile-menu-role-chip">
-                                            {user?.is_admin ? "🛡️ Administrator" : "👷 Field Inspector"}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="profile-menu-divider" />
-
-                                {/* Action Links */}
-                                <div className="profile-menu-actions">
-                                    <button
-                                        type="button"
-                                        className="profile-menu-item"
-                                        onClick={() => {
-                                            setSettingsTab("profile");
-                                            setActiveTab("Configuration");
-                                            setShowProfileMenu(false);
-                                        }}
-                                    >
-                                        <UserIcon size={16} className="profile-menu-item-icon text-sky-400" />
-                                        <div className="profile-menu-item-text">
-                                            <span className="profile-menu-item-title">Profile &amp; Avatar</span>
-                                            <span className="profile-menu-item-sub">Customize photo, icon &amp; name</span>
-                                        </div>
-                                    </button>
-
-                                </div>
-
-                                <div className="profile-menu-divider" />
-
-                                {/* Logout Footer */}
-                                <div className="profile-menu-footer">
-                                    <button
-                                        type="button"
-                                        className="profile-menu-logout-btn"
-                                        onClick={() => {
-                                            setShowProfileMenu(false);
-                                            logout();
-                                        }}
-                                    >
-                                        <LogOut size={15} />
-                                        <span>Sign Out</span>
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-                    </div>
                 </div>
             </header>
 
@@ -1428,14 +1344,14 @@ const Dashboard: React.FC = () => {
                                         </div>
                                         <div>
                                             <h2 className="livefeed-title">
-                                                {t("dashboard.liveFeed.title", "AI Live Detection Feed")}
+                                                {t("dashboard.liveFeed.title", "Live Camera Feed")}
                                                 <span className={`livefeed-status-pill ${webcamPlaying ? "online" : "offline"}`}>
                                                     <span className="livefeed-pulse-orb" />
-                                                    {webcamPlaying ? (ipCamActive ? "IP FEED ONLINE" : "ONLINE") : "OFFLINE"}
+                                                    {webcamPlaying ? (ipCamActive ? "IP STREAM" : "LIVE") : "OFFLINE"}
                                                 </span>
                                             </h2>
                                             <p className="livefeed-subtitle">
-                                                AI Powered Surface Monitoring
+                                                Real-time road &amp; traffic inspection
                                             </p>
                                         </div>
                                     </div>
@@ -1446,10 +1362,10 @@ const Dashboard: React.FC = () => {
                                                 <button
                                                     className={`livefeed-btn-action ${scanPaused ? 'is-paused' : ''}`}
                                                     onClick={() => setScanPaused(p => !p)}
-                                                    title={scanPaused ? "Resume AI Detection" : "Pause AI Detection"}
+                                                    title={scanPaused ? "Resume Detection" : "Pause Detection"}
                                                 >
                                                     {scanPaused ? <Play size={14} /> : <Pause size={14} />}
-                                                    <span>{scanPaused ? "Resume AI" : "Pause AI"}</span>
+                                                    <span>{scanPaused ? "Resume" : "Pause"}</span>
                                                 </button>
                                                 <button
                                                     className={`livefeed-btn-action ${privacyMode ? 'is-active' : ''}`}
@@ -1547,31 +1463,31 @@ const Dashboard: React.FC = () => {
 
                                     <div className="livefeed-stat-chips">
                                         <div className="livefeed-stat-chip chip-potholes">
-                                            <div className="livefeed-stat-icon-wrap">⚠️</div>
+                                            <div className="livefeed-stat-icon-wrap"><AlertTriangle size={15} /></div>
                                             <div className="livefeed-stat-body">
                                                 <span className="livefeed-stat-val">{sessionStats.potholes}</span>
                                                 <span className="livefeed-stat-lbl">{t("dashboard.stats.potholes", "Potholes")}</span>
                                             </div>
                                         </div>
                                         <div className="livefeed-stat-chip chip-vehicles">
-                                            <div className="livefeed-stat-icon-wrap">🚗</div>
+                                            <div className="livefeed-stat-icon-wrap"><Car size={15} /></div>
                                             <div className="livefeed-stat-body">
                                                 <span className="livefeed-stat-val">{sessionStats.vehicles}</span>
                                                 <span className="livefeed-stat-lbl">{t("dashboard.stats.vehicles", "Vehicles")}</span>
                                             </div>
                                         </div>
                                         <div className="livefeed-stat-chip chip-people">
-                                            <div className="livefeed-stat-icon-wrap">👤</div>
+                                            <div className="livefeed-stat-icon-wrap"><Users size={15} /></div>
                                             <div className="livefeed-stat-body">
                                                 <span className="livefeed-stat-val">{sessionStats.people}</span>
                                                 <span className="livefeed-stat-lbl">{t("dashboard.stats.people", "People")}</span>
                                             </div>
                                         </div>
                                         <div className="livefeed-stat-chip chip-total">
-                                            <div className="livefeed-stat-icon-wrap">🎯</div>
+                                            <div className="livefeed-stat-icon-wrap"><Crosshair size={15} /></div>
                                             <div className="livefeed-stat-body">
                                                 <span className="livefeed-stat-val">{detectionHistory.length}</span>
-                                                <span className="livefeed-stat-lbl">Active Targets</span>
+                                                <span className="livefeed-stat-lbl">Detections</span>
                                             </div>
                                         </div>
                                     </div>
@@ -1652,39 +1568,23 @@ const Dashboard: React.FC = () => {
                                         style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 10 }}
                                     />
 
-                                    {/* Active HUD Cockpit Overlay */}
+                                    {/* Active Camera Overlay */}
                                     {webcamPlaying && (
                                         <div className="webcam-hud-overlay-pro livefeed-hud-overlay">
-                                            {/* Tactical Reticle in Center */}
-                                            <div className="livefeed-reticle">
-                                                <div className="livefeed-reticle-ring" />
-                                                <div className="livefeed-reticle-cross-h" />
-                                                <div className="livefeed-reticle-cross-v" />
-                                            </div>
-
-                                            {/* Digital Scan Laser Line */}
-                                            <div className="livefeed-scan-laser" />
-
-                                            {/* Sci-Fi Corner Brackets */}
-                                            <div className="hud-corner hud-corner-tl" />
-                                            <div className="hud-corner hud-corner-tr" />
-                                            <div className="hud-corner hud-corner-bl" />
-                                            <div className="hud-corner hud-corner-br" />
-
-                                            {/* Top HUD Edge Bar */}
+                                            {/* Top Status Bar */}
                                             <div className="hud-edge-bar">
                                                 <div className="hud-chip-group">
                                                     <div className="hud-micro-chip status-live">
-                                                        <span className={`status-dot ${scanPaused ? '' : 'active'}`} /> {scanPaused ? "AI PAUSED" : "REC • LIVE"}
+                                                        <span className={`status-dot ${scanPaused ? '' : 'active'}`} /> {scanPaused ? "PAUSED" : "LIVE"}
                                                     </div>
                                                     <div className="hud-micro-chip glow-data">
                                                         <Radio size={11} /> {webcamTime}
                                                     </div>
                                                     <div className="hud-micro-chip glow-data">
-                                                        <Zap size={11} /> {inferenceMs !== null ? `${inferenceMs}ms AI` : `${frameCount} SCANS`}
+                                                        <Zap size={11} /> {inferenceMs !== null ? `${inferenceMs}ms` : `${frameCount} frames`}
                                                     </div>
                                                     <div className="hud-micro-chip hud-health-chip">
-                                                        <Activity size={11} /> Infra Health: {stats ? stats.road_health_score : 100}%
+                                                        <Activity size={11} /> Health: {stats ? stats.road_health_score : 100}%
                                                     </div>
                                                 </div>
 
@@ -1724,23 +1624,17 @@ const Dashboard: React.FC = () => {
                                         </div>
                                     )}
 
-                                    {/* Standby Radar Display */}
+                                    {/* Standby Display */}
                                     {!webcamPlaying && (
                                         <div className="premium-standby-overlay livefeed-standby-screen">
-                                            <div className="livefeed-standby-radar">
-                                                <div className="radar-circle radar-c1" />
-                                                <div className="radar-circle radar-c2" />
-                                                <div className="radar-circle radar-c3" />
-                                                <div className="radar-sweep-arm" />
-                                                <div className="radar-center-orb">
-                                                    <Camera size={28} />
-                                                </div>
+                                            <div className="radar-center-orb">
+                                                <Camera size={26} />
                                             </div>
 
                                             <div className="standby-content">
-                                                <p className="standby-status">{t("dashboard.camera.offline", "Live Detection Sensor")}</p>
+                                                <p className="standby-status">{t("dashboard.camera.offline", "Camera Feed Offline")}</p>
                                                 <p className="standby-desc">
-                                                    {t("dashboard.camera.offlineDesc", "Select a live capture source to stream.")}
+                                                    {t("dashboard.camera.offlineDesc", "Connect a local webcam or enter an IP camera stream URL.")}
                                                 </p>
                                                 <div className="livefeed-standby-actions">
                                                     <button

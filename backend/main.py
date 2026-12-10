@@ -1,4 +1,5 @@
 import requests
+import httpx
 # pyright: ignore[reportMissingImports]
 from fastapi.responses import StreamingResponse
 import io
@@ -422,31 +423,54 @@ def home(): return {"message": "Smart City AI API v2.0 — Dual Model Active"}
 
 
 @app.get("/proxy-stream")
-def proxy_stream(url: str):
+async def proxy_stream(url: str):
     """
     Proxies an IP camera MJPEG stream to bypass strict browser CORS rules so the AI
     canvas can extract frames without 'tainted canvas' SecurityErrors.
+    Uses non-blocking async streaming with raw chunk passthrough to avoid buffering lag.
     """
+    client = httpx.AsyncClient(
+        timeout=httpx.Timeout(connect=5.0, read=15.0, write=5.0, pool=5.0),
+        follow_redirects=True,
+    )
     try:
-        r = requests.get(url, stream=True, timeout=5)
-        ctype = r.headers.get("content-type", "image/jpeg")
+        req = client.build_request("GET", url)
+        r = await client.send(req, stream=True)
+        if r.status_code >= 400:
+            await r.aclose()
+            await client.aclose()
+            raise HTTPException(
+                status_code=502,
+                detail=f"IP camera returned HTTP {r.status_code}"
+            )
+        ctype = r.headers.get("content-type", "multipart/x-mixed-replace; boundary=frame")
+    except HTTPException:
+        raise
+    except Exception as e:
+        await client.aclose()
+        raise HTTPException(status_code=502, detail=f"Failed to connect to IP camera: {e}")
 
-        def iterfile():
-            for chunk in r.iter_content(chunk_size=8192):
+    async def iterfile():
+        try:
+            async for chunk in r.aiter_raw():
                 if chunk:
                     yield chunk
-        return StreamingResponse(
-            iterfile(),
-            media_type=ctype,
-            headers={
-                "Access-Control-Allow-Origin": "*",
-                "Access-Control-Allow-Methods": "GET, OPTIONS",
-                "Access-Control-Allow-Headers": "*",
-                "Cache-Control": "no-cache, no-store",
-            }
-        )
-    except Exception as e:
-        return {"error": str(e)}
+        finally:
+            await r.aclose()
+            await client.aclose()
+
+    return StreamingResponse(
+        iterfile(),
+        media_type=ctype,
+        headers={
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "GET, OPTIONS",
+            "Access-Control-Allow-Headers": "*",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "X-Accel-Buffering": "no",
+        }
+    )
 
 
 def log_action(
@@ -583,20 +607,17 @@ async def detect_anomalies(
 ):
     print(f"\n[DETECTION] Received file: {file.filename}")
 
-    # Save the file
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    temp_filename = f"scan_{ts}_{random.randint(100, 999)}.jpg"
-    temp_path = os.path.join(_results_dir, temp_filename)
-
-    with open(temp_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-
-    print(f"[DETECTION] Saved to: {temp_path}")
-
-    img = cv2.imread(temp_path)
+    # Decode directly in memory to avoid redundant disk write+read on every live frame
+    contents = await file.read()
+    np_arr = np.frombuffer(contents, np.uint8)
+    img = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
     if img is None:
         print("[DETECTION ERROR] Failed to read image")
         return {"error": "Invalid image"}
+
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    temp_filename = f"scan_{ts}_{random.randint(100, 999)}.jpg"
+    temp_path = os.path.join(_results_dir, temp_filename)
 
     print(f"[DETECTION] Image shape: {img.shape}, GPS: ({latitude}, {longitude})")
 
@@ -672,8 +693,12 @@ async def detect_anomalies(
     # ── Privacy Redaction ──────────────────────────────────────────────────
     all_dets = objects + potholes + infra_detections
     img, was_redacted = redact_sensitive_info(img, all_dets)
-    if was_redacted:
-        cv2.imwrite(temp_path, img)
+    if all_dets:
+        if was_redacted:
+            cv2.imwrite(temp_path, img)
+        else:
+            with open(temp_path, "wb") as buffer:
+                buffer.write(contents)
 
     # ── Persist to Database ────────────────────────────────────────────────
     for det in all_dets:

@@ -7,6 +7,61 @@ export default function ProtectedRoute() {
     const { token, loading } = useAuth();
     const [gpsStatus, setGpsStatus] = useState<'loading' | 'prompt' | 'granted' | 'denied'>('loading');
 
+    const checkLocation = async () => {
+        let permResult: PermissionStatus | null = null;
+        try {
+            if (navigator.permissions && navigator.permissions.query) {
+                permResult = await navigator.permissions.query({ name: 'geolocation' });
+                if (permResult.state === 'granted') {
+                    setGpsStatus('granted');
+                    navigator.geolocation.getCurrentPosition(
+                        () => {},
+                        () => {},
+                        { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+                    );
+                    return permResult;
+                } else if (permResult.state === 'denied') {
+                    setGpsStatus('denied');
+                    return permResult;
+                }
+            }
+        } catch (error) {
+            // Fallback if permissions API is not supported
+        }
+
+        setGpsStatus('prompt');
+
+        // Use low-accuracy + cached position first so desktop/laptop browsers resolve immediately
+        navigator.geolocation.getCurrentPosition(
+            () => {
+                setGpsStatus('granted');
+            },
+            async (error) => {
+                console.error("GPS Error:", error);
+                if (error.code === error.PERMISSION_DENIED) {
+                    setGpsStatus('denied');
+                    return;
+                }
+                // POSITION_UNAVAILABLE (2) or TIMEOUT (3) does not mean permission was denied
+                try {
+                    if (navigator.permissions && navigator.permissions.query) {
+                        const latest = await navigator.permissions.query({ name: 'geolocation' });
+                        if (latest.state === 'denied') {
+                            setGpsStatus('denied');
+                            return;
+                        }
+                    }
+                } catch {
+                    // ignore
+                }
+                setGpsStatus('granted');
+            },
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+        );
+
+        return permResult;
+    };
+
     useEffect(() => {
         if (!token || loading) return;
 
@@ -15,40 +70,30 @@ export default function ProtectedRoute() {
             return;
         }
 
-        const checkLocation = async () => {
-            try {
-                if (navigator.permissions && navigator.permissions.query) {
-                    const result = await navigator.permissions.query({ name: 'geolocation' });
-                    if (result.state === 'granted') {
-                        setGpsStatus('granted');
-                        // Warm up location
-                        navigator.geolocation.getCurrentPosition(() => {}, () => {});
-                        return;
-                    } else if (result.state === 'denied') {
-                        setGpsStatus('denied');
-                        return;
-                    }
-                }
-            } catch (error) {
-                // Fallback if permissions API is not supported
-            }
+        let mounted = true;
+        let activePerm: PermissionStatus | null = null;
 
-            setGpsStatus('prompt');
-
-            // Try to get current position to trigger permission prompt
-            navigator.geolocation.getCurrentPosition(
-                () => {
+        checkLocation().then((permResult) => {
+            if (!mounted || !permResult) return;
+            activePerm = permResult;
+            permResult.onchange = () => {
+                if (!mounted) return;
+                if (permResult.state === 'granted') {
                     setGpsStatus('granted');
-                },
-                (error) => {
-                    console.error("GPS Error:", error);
+                } else if (permResult.state === 'denied') {
                     setGpsStatus('denied');
-                },
-                { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-            );
-        };
+                } else {
+                    setGpsStatus('prompt');
+                }
+            };
+        });
 
-        checkLocation();
+        return () => {
+            mounted = false;
+            if (activePerm) {
+                activePerm.onchange = null;
+            }
+        };
     }, [token, loading]);
 
     if (loading) {
@@ -108,10 +153,8 @@ export default function ProtectedRoute() {
                         border: "1px solid var(--border)", position: "relative", overflow: "hidden",
                         display: "flex", flexDirection: "column", alignItems: "center", gap: "24px"
                     }}>
-                        <div style={{ position: "absolute", top: "-20%", left: "-20%", width: "60%", height: "60%", background: "var(--primary)", opacity: 0.1, filter: "blur(60px)", borderRadius: "50%", pointerEvents: "none" }} />
-
-                        <div style={{ width: 80, height: 80, borderRadius: "50%", background: "var(--primary-glow)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 0 30px var(--primary-glow)", zIndex: 1 }}>
-                            <Compass size={40} color="var(--primary)" style={{ animation: "pulse 2s infinite" }} />
+                        <div style={{ width: 64, height: 64, borderRadius: "50%", background: "var(--primary-glow)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1 }}>
+                            <Compass size={32} color="var(--primary)" />
                         </div>
 
                         <div style={{ zIndex: 1 }}>
@@ -120,6 +163,17 @@ export default function ProtectedRoute() {
                                 Smart-Infra requires your GPS location to accurately map and report infrastructure issues. Please click <strong>"Allow"</strong> on your browser's location prompt.
                             </p>
                         </div>
+                        <button
+                            onClick={() => { checkLocation(); }}
+                            style={{
+                                background: "linear-gradient(135deg, var(--primary), #ea580c)", color: "white",
+                                border: "none", padding: "10px 20px", borderRadius: "10px", fontWeight: 700,
+                                cursor: "pointer", fontSize: "0.9rem", zIndex: 1,
+                                boxShadow: "0 8px 16px -4px rgba(249, 115, 22, 0.35)"
+                            }}
+                        >
+                            I've Allowed Location — Continue
+                        </button>
                         <style>{`
                             @keyframes pulse { 0% { transform: scale(0.95); opacity: 0.8; } 50% { transform: scale(1.05); opacity: 1; } 100% { transform: scale(0.95); opacity: 0.8; } }
                         `}</style>
@@ -146,9 +200,7 @@ export default function ProtectedRoute() {
                         border: "1px solid var(--border)", position: "relative", overflow: "hidden",
                         display: "flex", flexDirection: "column", alignItems: "center", gap: "12px"
                     }}>
-                        <div style={{ position: "absolute", top: "-20%", right: "-20%", width: "60%", height: "60%", background: "#ef4444", opacity: 0.1, filter: "blur(60px)", borderRadius: "50%", pointerEvents: "none" }} />
-
-                        <div style={{ width: 48, height: 48, borderRadius: "50%", background: "rgba(239, 68, 68, 0.1)", display: "flex", alignItems: "center", justifyContent: "center", color: "#ef4444", boxShadow: "0 0 30px rgba(239, 68, 68, 0.2)", zIndex: 1 }}>
+                        <div style={{ width: 48, height: 48, borderRadius: "50%", background: "rgba(239, 68, 68, 0.1)", display: "flex", alignItems: "center", justifyContent: "center", color: "#ef4444", zIndex: 1 }}>
                             <AlertCircle size={24} strokeWidth={2.5} />
                         </div>
 
