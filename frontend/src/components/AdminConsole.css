@@ -1762,6 +1762,7 @@
     max-width: 900px;
     width: 100%;
     background: #121212;
+    color: #f8fafc;
     border: 1px solid var(--border, #27272a);
     border-radius: 16px;
     overflow: hidden;
@@ -1773,7 +1774,19 @@
     justify-content: space-between;
     align-items: center;
     padding: 14px 20px;
-    border-bottom: 1px solid var(--border, #27272a);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    color: #f8fafc;
+}
+
+.admin-lightbox-header h3,
+.admin-lightbox-header h4 {
+    color: #f8fafc;
+    margin: 0;
+}
+
+.admin-lightbox-header p {
+    color: #94a3b8;
+    margin: 2px 0 0;
 }
 
 .admin-lightbox-close {

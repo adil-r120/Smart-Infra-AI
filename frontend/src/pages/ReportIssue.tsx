@@ -130,7 +130,10 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
         return { matchedCat, extractedLoc };
     };
 
+    const wantListeningRef = useRef(false);
+
     const stopVoiceListening = () => {
+        wantListeningRef.current = false;
         if (recognitionRef.current) {
             try {
                 recognitionRef.current.stop();
@@ -155,6 +158,10 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
         }
 
         try {
+            wantListeningRef.current = true;
+            setIsListening(true);
+            setErrors((prev: any) => ({ ...prev, description: undefined }));
+
             const recognition = new SpeechRecognition();
             recognition.continuous = true;
             recognition.interimResults = true;
@@ -184,7 +191,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
 
                 if (finalTranscript) {
                     const trimmed = finalTranscript.trim();
-                    setDescription(prev => {
+                    setDescription((prev: string) => {
                         const cleanPrev = prev.trim();
                         if (!cleanPrev) return trimmed;
                         return `${cleanPrev} ${trimmed}`;
@@ -215,13 +222,34 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
 
             recognition.onerror = (event: any) => {
                 console.warn("[Voice] Speech recognition error:", event.error);
-                if (event.error === "not-allowed") {
-                    setErrors(prev => ({ ...prev, description: "Microphone access denied. Please allow microphone permissions in your browser." }));
+                if (event.error === "no-speech") {
+                    // Keep listening; onend will restart if wantListeningRef is true
+                    return;
+                }
+                if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+                    setErrors((prev: any) => ({ ...prev, description: "Microphone access denied. Please allow microphone permissions in your browser." }));
+                } else if (event.error === "audio-capture") {
+                    setErrors((prev: any) => ({ ...prev, description: "No microphone detected. Please connect a microphone and try again." }));
+                } else if (event.error === "network") {
+                    setErrors((prev: any) => ({ ...prev, description: "Voice dictation requires an active internet connection in this browser." }));
                 }
                 stopVoiceListening();
             };
 
             recognition.onend = () => {
+                if (wantListeningRef.current) {
+                    setTimeout(() => {
+                        if (!wantListeningRef.current) return;
+                        try {
+                            recognition.start();
+                        } catch {
+                            wantListeningRef.current = false;
+                            setIsListening(false);
+                            setInterimText("");
+                        }
+                    }, 150);
+                    return;
+                }
                 setIsListening(false);
                 setInterimText("");
             };
@@ -230,6 +258,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
             recognition.start();
         } catch (err) {
             console.error("[Voice] Initialization failed:", err);
+            wantListeningRef.current = false;
             setIsListening(false);
         }
     };
@@ -247,6 +276,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form
 
     useEffect(() => {
         return () => {
+            wantListeningRef.current = false;
             if (recognitionRef.current) {
                 try {
                     recognitionRef.current.abort();
