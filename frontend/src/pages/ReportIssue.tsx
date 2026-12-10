@@ -47,15 +47,23 @@ const CATEGORY_FORECAST: Record<string, { priority: string; class: string; text:
 
 interface ReportIssueProps {
     onReturn?: () => void;
-    initialView?: "scan" | "form" | "myreports";
-    renderScanner?: () => React.ReactNode;
+    initialView?: "form" | "myreports";
 }
 
-const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "scan", renderScanner }) => {
+const SCAN_BOX_COLORS: Record<string, string> = {
+    pothole: "#dc2626",
+    garbage: "#10b981",
+    leakage: "#0284c7",
+    car: "#38bdf8",
+    truck: "#f59e0b",
+    bus: "#f97316",
+    motorcycle: "#06b6d4",
+    person: "#a78bfa",
+};
+
+const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "form" }) => {
     const { token } = useAuth();
-    const [view, setView] = useState<"scan" | "form" | "myreports">(
-        initialView === "scan" && !renderScanner ? "form" : initialView
-    );
+    const [view, setView] = useState<"form" | "myreports">(initialView);
 
     useEffect(() => {
         if (initialView) {
@@ -265,9 +273,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "scan
                 if (items[i].type.startsWith("image/")) {
                     const pasted = items[i].getAsFile();
                     if (pasted) {
-                        setFile(pasted);
-                        setPreview(URL.createObjectURL(pasted));
-                        setErrors(prev => ({ ...prev, file: undefined }));
+                        attachEvidenceFile(pasted);
                         break;
                     }
                 }
@@ -280,6 +286,99 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "scan
     const fileInputRef = useRef<HTMLInputElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const streamRef = useRef<MediaStream | null>(null);
+    const scanImgRef = useRef<HTMLImageElement>(null);
+    const scanCanvasRef = useRef<HTMLCanvasElement>(null);
+    const [scanningPhoto, setScanningPhoto] = useState(false);
+    const [scanSummary, setScanSummary] = useState<string | null>(null);
+    const [scanDetections, setScanDetections] = useState<Array<{ bbox: number[]; class: string; confidence: number }>>([]);
+
+    const drawScanBoxes = (dets = scanDetections) => {
+        const canvas = scanCanvasRef.current;
+        const img = scanImgRef.current;
+        if (!canvas || !img) return;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        canvas.width = img.clientWidth;
+        canvas.height = img.clientHeight;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (!dets.length || img.naturalWidth === 0 || img.naturalHeight === 0) return;
+
+        const naturalRatio = img.naturalWidth / img.naturalHeight;
+        const containerRatio = img.clientWidth / img.clientHeight;
+        const renderedW = naturalRatio > containerRatio ? img.clientWidth : img.clientHeight * naturalRatio;
+        const renderedH = naturalRatio > containerRatio ? img.clientWidth / naturalRatio : img.clientHeight;
+        const offsetX = (img.clientWidth - renderedW) / 2;
+        const offsetY = (img.clientHeight - renderedH) / 2;
+        const scaleX = renderedW / img.naturalWidth;
+        const scaleY = renderedH / img.naturalHeight;
+
+        dets.forEach((det) => {
+            const [x1, y1, x2, y2] = det.bbox;
+            const rx = x1 * scaleX + offsetX;
+            const ry = y1 * scaleY + offsetY;
+            const rw = (x2 - x1) * scaleX;
+            const rh = (y2 - y1) * scaleY;
+            const color = SCAN_BOX_COLORS[det.class.toLowerCase()] || "#f97316";
+            const label = `${det.class.toUpperCase()} ${Math.round(det.confidence * 100)}%`;
+
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(rx, ry, rw, rh);
+
+            ctx.font = "bold 11px 'JetBrains Mono', monospace";
+            const tw = ctx.measureText(label).width;
+            const by = ry > 20 ? ry - 18 : ry + rh + 2;
+            ctx.fillStyle = color;
+            ctx.fillRect(rx, by, tw + 10, 18);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(label, rx + 5, by + 13);
+        });
+    };
+
+    useEffect(() => {
+        drawScanBoxes(scanDetections);
+    }, [scanDetections, preview]);
+
+    const attachEvidenceFile = async (selected: File) => {
+        setFile(selected);
+        setPreview(URL.createObjectURL(selected));
+        setErrors(prev => ({ ...prev, file: undefined }));
+        setScanDetections([]);
+        setScanSummary(null);
+        setScanningPhoto(true);
+
+        try {
+            const fd = new FormData();
+            fd.append("file", selected);
+            const res = await axios.post(`${API_BASE}/detect`, fd, {
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+                timeout: 25000,
+            });
+            const potholes = res.data?.potholes ?? [];
+            const infra = res.data?.infra_detections ?? [];
+            const objects = res.data?.objects ?? [];
+            const all = [...potholes, ...infra, ...objects];
+            setScanDetections(all);
+
+            const parts: string[] = [];
+            if (potholes.length) parts.push(`${potholes.length} Pothole${potholes.length > 1 ? "s" : ""}`);
+            if (infra.length) parts.push(`${infra.length} Hazard${infra.length > 1 ? "s" : ""}`);
+            if (objects.length) parts.push(`${objects.length} Traffic`);
+            setScanSummary(parts.length ? `AI Detected: ${parts.join(" · ")}` : "No defects auto-detected — you can still submit manually");
+
+            if (!selectedCategory) {
+                if (potholes.length > 0) handleCategoryClick("pothole");
+                else if (infra.some((d: any) => d.class === "garbage")) handleCategoryClick("garbage_dump");
+                else if (infra.some((d: any) => d.class === "leakage")) handleCategoryClick("flooding");
+            }
+        } catch {
+            setScanSummary(null);
+        } finally {
+            setScanningPhoto(false);
+        }
+    };
 
     const handleExportDatabase = () => {
         window.open(`${API_BASE}/export`, '_blank');
@@ -330,9 +429,8 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "scan
         canvas.toBlob((blob) => {
             if (blob) {
                 const capturedFile = new File([blob], `evidence_${Date.now()}.jpg`, { type: "image/jpeg" });
-                setFile(capturedFile);
-                setPreview(URL.createObjectURL(blob));
                 stopWebcam();
+                attachEvidenceFile(capturedFile);
             }
         }, "image/jpeg", 0.85);
     };
@@ -352,9 +450,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "scan
                 setErrors(prev => ({ ...prev, file: 'Image size should be less than 10MB' }));
                 return;
             }
-            setFile(selected);
-            setPreview(URL.createObjectURL(selected));
-            setErrors(prev => ({ ...prev, file: undefined }));
+            attachEvidenceFile(selected);
         }
     };
 
@@ -506,9 +602,7 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "scan
 
         const droppedFile = e.dataTransfer.files?.[0];
         if (droppedFile && droppedFile.type.startsWith('image/')) {
-            setFile(droppedFile);
-            setPreview(URL.createObjectURL(droppedFile));
-            setErrors(prev => ({ ...prev, file: undefined }));
+            attachEvidenceFile(droppedFile);
         } else {
             setErrors(prev => ({ ...prev, file: 'Please drop a valid image file' }));
         }
@@ -517,6 +611,9 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "scan
     const removeFile = () => {
         setFile(null);
         setPreview(null);
+        setScanDetections([]);
+        setScanSummary(null);
+        setScanningPhoto(false);
         setErrors(prev => ({ ...prev, file: undefined }));
         if (fileInputRef.current) {
             fileInputRef.current.value = '';
@@ -537,17 +634,11 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "scan
                         </span>
                     </div>
                     <h2 className="report-header-title">
-                        {view === "scan"
-                            ? "Upload & Inspect Roadway"
-                            : view === "form"
-                            ? "Report Infrastructure Issue"
-                            : "Incident Lifecycle & Tracking"}
+                        {view === "form" ? "Upload & Report Issue" : "Incident Lifecycle & Tracking"}
                     </h2>
                     <p className="report-header-subtitle">
-                        {view === "scan"
-                            ? "Upload a photo to run AI defect detection, inspect bounding boxes, or forward issues to city dispatch."
-                            : view === "form"
-                            ? "Submit roadway hazards, damaged utilities, or surface defects for automated inspection and work crew dispatch."
+                        {view === "form"
+                            ? "Upload or capture a roadway photo for automatic AI defect detection and work crew dispatch."
                             : "Monitor verified milestones, field crew work orders, and resolution confirmation across all reported issues."}
                     </p>
                 </div>
@@ -555,16 +646,6 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "scan
                 <div className="report-header-actions">
                     {/* View Segmented Switcher */}
                     <div className="report-toggle-group">
-                        {renderScanner && (
-                            <button
-                                type="button"
-                                className={`report-toggle-btn ${view === 'scan' ? 'active' : ''}`}
-                                onClick={() => setView('scan')}
-                            >
-                                <Scan size={15} />
-                                <span>AI Scan</span>
-                            </button>
-                        )}
                         <button
                             type="button"
                             className={`report-toggle-btn ${view === 'form' ? 'active' : ''}`}
@@ -595,12 +676,8 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "scan
                 </div>
             </div>
 
-            {/* ── VIEW SWITCHING: AI SCAN VS FORM VS TRACKER ── */}
-            {view === "scan" && renderScanner ? (
-                <div className="animate-in">
-                    {renderScanner()}
-                </div>
-            ) : view === "myreports" ? (
+            {/* ── VIEW SWITCHING: FORM VS TRACKER ── */}
+            {view === "myreports" ? (
                 <div className="animate-in">
                     <MyReports onReportNew={() => setView("form")} />
                 </div>
@@ -722,8 +799,18 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "scan
                                     </div>
                                 </div>
                             ) : preview ? (
-                                <div className="report-preview-container" onClick={(e) => e.stopPropagation()}>
-                                    <img src={preview} alt="Evidence preview" className="report-preview-img" />
+                                <div className="report-preview-container" onClick={(e) => e.stopPropagation()} style={{ position: "relative" }}>
+                                    <img
+                                        ref={scanImgRef}
+                                        src={preview}
+                                        alt="Evidence preview"
+                                        className="report-preview-img"
+                                        onLoad={() => drawScanBoxes(scanDetections)}
+                                    />
+                                    <canvas
+                                        ref={scanCanvasRef}
+                                        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+                                    />
                                     <div
                                         className="report-preview-overlay"
                                         onClick={() => fileInputRef.current?.click()}
@@ -789,6 +876,25 @@ const ReportIssue: React.FC<ReportIssueProps> = ({ onReturn, initialView = "scan
                                 style={{ display: 'none' }}
                             />
                         </div>
+
+                        {(scanningPhoto || scanSummary) && (
+                            <div style={{
+                                marginTop: 10,
+                                padding: "8px 12px",
+                                borderRadius: 10,
+                                background: "var(--bg-surface)",
+                                border: "1px solid var(--border)",
+                                fontSize: "0.78rem",
+                                fontWeight: 700,
+                                color: "var(--text-main)",
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 8,
+                            }}>
+                                <Scan size={14} className="text-primary" />
+                                <span>{scanningPhoto ? "Scanning photo for road defects..." : scanSummary}</span>
+                            </div>
+                        )}
 
                         {errors.file && (
                             <div className="report-field-error">

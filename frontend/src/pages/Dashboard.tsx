@@ -1299,7 +1299,7 @@ const Dashboard: React.FC = () => {
                         )}
 
                         {activeTab === "Scanner" && !user?.is_admin && (
-                            <ReportIssue initialView="scan" renderScanner={renderScannerComponent} onReturn={() => setActiveTab("Report")} />
+                            <ReportIssue initialView="form" onReturn={() => setActiveTab("Report")} />
                         )}
 
                         {activeTab === "Map" && user?.is_admin && (
@@ -1317,10 +1317,10 @@ const Dashboard: React.FC = () => {
                         {activeTab === "History" && <DetectionLog />}
                         {activeTab === "Admin" && <AdminConsole />}
                         {activeTab === "Report" && !user?.is_admin && (
-                            <ReportIssue initialView="scan" renderScanner={renderScannerComponent} onReturn={() => setActiveTab("Report")} />
+                            <ReportIssue initialView="form" onReturn={() => setActiveTab("Report")} />
                         )}
                         {activeTab === "MyReports" && !user?.is_admin && (
-                            <ReportIssue initialView="myreports" renderScanner={renderScannerComponent} onReturn={() => setActiveTab("Report")} />
+                            <ReportIssue initialView="myreports" onReturn={() => setActiveTab("Report")} />
                         )}
                         {activeTab === "Emergency" && !user?.is_admin && <RoadEmergency onNavigateToReport={() => setActiveTab("Report")} />}
                         {activeTab === "Configuration" && user?.is_admin && (
